@@ -22,3 +22,4 @@ LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/lsan_suppressions.txt"
 endfunction()
 
 stt_add_test(test_angle_wrap unit/test_angle_wrap.cpp)
+stt_add_test(test_transforms unit/test_transforms.cpp)
