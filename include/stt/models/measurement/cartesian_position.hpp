@@ -11,7 +11,7 @@
 
 #include <stt/models/motion/state_traits.hpp>
 #include <stt/frames/ned.hpp>
-#include <vector>
+#include <array>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -51,8 +51,8 @@ struct CartesianPosition {
         return arma::zeros(3, 3);
     }
 
-    std::vector<bool> isAngularComponent() const {
-        return {false, false, false};
+    std::array<bool, 3> isAngularComponent() const {
+        return {{false, false, false}};
     }
 };
 

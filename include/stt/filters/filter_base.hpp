@@ -13,11 +13,13 @@
 //   PlatformPolicy   — platform type (default NonePlatform)
 //
 // References:
-//   Bar-Shalom, Li & Kirubarajan (2001) (spec:L1054)
+//   Kalman (1960) "A New Approach to Linear Filtering and Prediction Problems" (spec:L1052)
+//   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
 
 #include <stt/platform/none_platform.hpp>
 #include <stt/platform/truth_platform.hpp>
 #include <stt/utils/angle_wrap.hpp>
+#include <stt/models/motion/state_traits.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -31,7 +33,9 @@ template <typename Derived, typename MotionModel, typename MeasurementModel,
           typename PlatformPolicy = NonePlatform>
 class FilterBase {
 public:
-    FilterBase() = delete;
+    // State dimension and measurement dimension
+    static constexpr int kStateDim = state_traits<MotionModel>::kStateDim;
+    static constexpr int kMeasDim = MeasurementModel::kMeasDim;
 
     // Move semantics: move-only class
     FilterBase(FilterBase&&) = default;
@@ -41,7 +45,7 @@ public:
     FilterBase(const FilterBase&) = delete;
     FilterBase& operator=(const FilterBase&) = delete;
 
-    virtual ~FilterBase() = default;
+    ~FilterBase() = default;
 
     // Set state and covariance
     void setState(const arma::vec& x, const arma::mat& P) {
@@ -64,9 +68,7 @@ public:
 
     // Get innovation distance (Mahalanobis distance squared) from last update
     double getInnovationDistance() const {
-        if (innovation_.is_empty() || S_.is_empty()) {
-            return 0.0;
-        }
+        if (innovation_.n_rows == 0) return 0.0;
         arma::mat S_inv = arma::inv_sympd(S_);
         return arma::as_scalar(innovation_.t() * S_inv * innovation_);
     }
@@ -94,42 +96,33 @@ public:
         static_cast<Derived*>(this)->updateImpl(z, R, platform);
     }
 
-    // Gate measurement: returns true if innovation distance <= threshold²
+    // Gate measurement: returns d² (Mahalanobis distance squared)
     template <typename Platform>
-    bool gate(const arma::vec& z, const arma::mat& R, const Platform& platform,
-              double threshold) {
-        // Compute innovation for gating
+    double gate(const arma::vec& z, const arma::mat& R, const Platform& platform) {
+        arma::mat H = measModel_.template H<MotionModel>(x_, platform);
         arma::vec z_pred = measModel_.template h<MotionModel>(x_, platform);
         arma::vec innov = z - z_pred;
-
-        // Wrap angular components
-        auto isAngular = measModel_.isAngularComponent();
-        for (size_t i = 0; i < innov.n_rows && i < isAngular.size(); ++i) {
-            if (isAngular[i]) {
-                innov(i) = AngleWrap<double>(innov(i)) - AngleWrap<double>(0.0);
+        auto isAngle = measModel_.isAngularComponent();
+        for (size_t i = 0; i < isAngle.size(); ++i) {
+            if (isAngle[i]) {
+                innov(i) = AngleWrap<double>(z(i)) - AngleWrap<double>(z_pred(i));
             }
         }
-
-        // Compute innovation covariance
-        arma::mat H = measModel_.template H<MotionModel>(x_, platform);
         arma::mat S = H * P_ * H.t() + R;
-
-        // Compute Mahalanobis distance squared
         arma::mat S_inv = arma::inv_sympd(S);
-        double d2 = arma::as_scalar(innov.t() * S_inv * innov);
-
-        return d2 <= (threshold * threshold);
+        return arma::as_scalar(innov.t() * S_inv * innov);
     }
 
     // Gated update: calls updateImpl only if measurement passes gate
     template <typename Platform>
-    bool gatedUpdate(const arma::vec& z, const arma::mat& R, const Platform& platform,
-                     double threshold) {
-        if (!gate(z, R, platform, threshold)) {
-            return false;
+    bool gatedUpdate(const arma::vec& z, const arma::mat& R,
+                     const Platform& platform, double threshold) {
+        double d2 = gate(z, R, platform);
+        if (d2 < threshold) {
+            static_cast<Derived*>(this)->updateImpl(z, R, platform);
+            return true;
         }
-        static_cast<Derived*>(this)->updateImpl(z, R, platform);
-        return true;
+        return false;
     }
 
 protected:
@@ -137,13 +130,18 @@ protected:
     arma::mat P_;          // State covariance
     arma::vec innovation_; // Innovation from last update
     arma::mat S_;          // Innovation covariance from last update
+    bool initialized_ = false;
 
     MotionModel motionModel_;
     MeasurementModel measModel_;
 
+    // Protected default constructor
+    FilterBase() : innovation_(arma::zeros(kMeasDim)), S_(arma::zeros(kMeasDim, kMeasDim)) {}
+
     // Constructor for Derived classes
     FilterBase(const MotionModel& motion_model, const MeasurementModel& meas_model)
-        : motionModel_(motion_model), measModel_(meas_model) {}
+        : innovation_(arma::zeros(kMeasDim)), S_(arma::zeros(kMeasDim, kMeasDim)),
+          motionModel_(motion_model), measModel_(meas_model) {}
 
     // Enforce symmetry: P_ = (P_ + P_.t()) / 2
     void enforceSymmetry(arma::mat& P) {

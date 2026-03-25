@@ -7,7 +7,8 @@
 // and Joseph form covariance update for numerical stability.
 //
 // References:
-//   Bar-Shalom, Li & Kirubarajan (2001) (spec:L1054)
+//   Kalman (1960) "A New Approach to Linear Filtering and Prediction Problems" (spec:L1052)
+//   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/none_platform.hpp>
@@ -23,7 +24,10 @@ namespace stt {
 // KFParams inherits from MotionModel to allow direct q assignment
 template <typename MotionModel>
 struct KFParams : public MotionModel {
-    // Inherits q from MotionModel
+    double refLat = 0.0;
+    double refLon = 0.0;
+    double refAlt = 0.0;
+    bool enableSmoothing = false;
 };
 
 template <typename MotionModel, typename MeasurementModel,
@@ -40,16 +44,6 @@ public:
     // Constructor from KFParams
     explicit KalmanFilter(const KFParams<MotionModel>& params)
         : Base(static_cast<const MotionModel&>(params), MeasurementModel()) {}
-
-    // Constructor with motion and measurement models
-    KalmanFilter(const MotionModel& motion_model, const MeasurementModel& meas_model)
-        : Base(motion_model, meas_model) {
-        // Initialize state and covariance if not set
-        if (this->x_.is_empty()) {
-            this->x_ = arma::zeros(6);
-            this->P_ = arma::eye(6, 6);
-        }
-    }
 
     // Predict step: x = F*x, P = F*P*F' + Q
     template <typename Platform>
@@ -77,14 +71,14 @@ public:
         arma::vec z_pred = this->measModel_.template h<MotionModel>(this->x_, platform);
         arma::mat H = this->measModel_.template H<MotionModel>(this->x_, platform);
 
-        // Compute innovation
+        // Innovation with angle wrapping
         this->innovation_ = z - z_pred;
-
-        // Wrap angular components in innovation
-        auto isAngular = this->measModel_.isAngularComponent();
-        for (size_t i = 0; i < this->innovation_.n_rows && i < isAngular.size(); ++i) {
-            if (isAngular[i]) {
-                this->innovation_(i) = AngleWrap<double>(this->innovation_(i)) - AngleWrap<double>(0.0);
+        auto isAngle = this->measModel_.isAngularComponent();
+        for (size_t i = 0; i < isAngle.size(); ++i) {
+            if (isAngle[i]) {
+                this->innovation_(static_cast<arma::uword>(i)) =
+                    AngleWrap<double>(z(static_cast<arma::uword>(i))) -
+                    AngleWrap<double>(z_pred(static_cast<arma::uword>(i)));
             }
         }
 
