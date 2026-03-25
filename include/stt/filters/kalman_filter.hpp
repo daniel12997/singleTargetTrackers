@@ -40,12 +40,14 @@ private:
     using Base =
         FilterBase<KalmanFilter<MotionModel, MeasurementModel, PlatformPolicy>,
                    MotionModel, MeasurementModel, PlatformPolicy>;
+    friend Base;
 
 public:
     // Constructor from KFParams
     explicit KalmanFilter(const KFParams<MotionModel>& params)
         : Base(static_cast<const MotionModel&>(params), MeasurementModel()) {}
 
+private:
     // Predict step: x = F*x, P = F*P*F' + Q
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
