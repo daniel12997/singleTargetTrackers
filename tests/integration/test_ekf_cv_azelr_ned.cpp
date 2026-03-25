@@ -1,6 +1,8 @@
 // tests/integration/test_ekf_cv_azelr_ned.cpp
 // This file will be expanded in Stage 3 with EKF + AzElRange.
 // For now, verify KF + CV + CartesianPosition end-to-end.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
 #include <stt/filters/kalman_filter.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/models/measurement/cartesian_position.hpp>
@@ -9,6 +11,7 @@
 #include <gtest/gtest.h>
 #include <armadillo>
 #include <cmath>
+#pragma GCC diagnostic pop
 
 using namespace stt;
 

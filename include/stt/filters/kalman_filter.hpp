@@ -16,6 +16,7 @@
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
 #include <armadillo>
 #pragma GCC diagnostic pop
 
@@ -88,7 +89,10 @@ public:
 
         // Kalman gain: K = P*H' * inv(S)
         arma::mat PH = this->P_ * H.t();
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
         arma::mat S_inv = arma::inv_sympd(this->S_);
+#pragma GCC diagnostic pop
         arma::mat K = PH * S_inv;
 
         // Update state: x = x + K*innovation

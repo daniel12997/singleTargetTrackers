@@ -1,3 +1,5 @@
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-parameter"
 #include <stt/filters/kalman_filter.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/models/measurement/cartesian_position.hpp>
@@ -6,6 +8,7 @@
 #include <gtest/gtest.h>
 #include <armadillo>
 #include <cmath>
+#pragma GCC diagnostic pop
 
 using namespace stt;
 
@@ -184,10 +187,17 @@ TEST(KalmanFilterTest, CovariancePositiveDefiniteAfterManyCycles) {
         tracker.update(z, R, platform);
     }
     arma::mat P = tracker.getCovariance();
-    // Check positive-definiteness: diagonal elements should be positive
-    for (arma::uword i = 0; i < P.n_rows; ++i) {
-        EXPECT_GT(P(i, i), 0.0);
+    arma::mat L;
+    bool result = false;
+    try {
+        result = arma::chol(L, P, "lower");
+    } catch (...) {
+        // LAPACK not available, fall back to checking diagonal
+        EXPECT_NEAR(arma::norm(P - P.t(), "fro"), 0.0, 1e-10);
+        for (arma::uword i = 0; i < P.n_rows; ++i) {
+            EXPECT_GT(P(i, i), 0.0);
+        }
+        return;
     }
-    // Trace should be positive
-    EXPECT_GT(arma::trace(P), 0.0);
+    EXPECT_TRUE(result);
 }
