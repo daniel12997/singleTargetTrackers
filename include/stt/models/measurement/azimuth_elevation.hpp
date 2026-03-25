@@ -1,0 +1,61 @@
+#ifndef STT_MODELS_MEASUREMENT_AZIMUTH_ELEVATION_HPP
+#define STT_MODELS_MEASUREMENT_AZIMUTH_ELEVATION_HPP
+
+// Azimuth+Elevation measurement model (2D).
+//
+// z = [azimuth, elevation]^T (spec:L651, L673)
+// Angle wrapping applies to azimuth and elevation components (spec:L720-731).
+//
+// References:
+//   Blackman & Popoli (1999) (spec:L1120)
+//   Crouse (2014) (spec:L1122)
+
+#include <stt/models/measurement/measurement_primitives.hpp>
+#include <stt/models/motion/state_traits.hpp>
+#include <armadillo>
+#include <vector>
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
+#include <armadillo>
+#pragma GCC diagnostic pop
+
+namespace stt {
+
+template <typename Frame>
+struct AzEl {
+    static constexpr int kMeasDim = 2;
+
+    template <typename MotionModel, typename Platform>
+    arma::vec h(const arma::vec& x, const Platform& platform) const {
+        return arma::vec({
+            meas::azimuthNED<MotionModel>(x, platform),
+            meas::elevationNED<MotionModel>(x, platform)
+        });
+    }
+
+    template <typename MotionModel, typename Platform>
+    arma::mat H(const arma::vec& x, const Platform& platform) const {
+        arma::mat Hmat(2, state_traits<MotionModel>::kStateDim);
+        Hmat.row(0) = meas::azimuthJacobianNED<MotionModel>(x, platform);
+        Hmat.row(1) = meas::elevationJacobianNED<MotionModel>(x, platform);
+        return Hmat;
+    }
+
+    template <typename MotionModel, typename Platform>
+    arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
+        return arma::zeros(2, 3);
+    }
+
+    std::vector<bool> isAngularComponent() const {
+        return {true, true};
+    }
+};
+
+template <typename Frame>
+constexpr int AzEl<Frame>::kMeasDim;
+
+}  // namespace stt
+
+#endif  // STT_MODELS_MEASUREMENT_AZIMUTH_ELEVATION_HPP

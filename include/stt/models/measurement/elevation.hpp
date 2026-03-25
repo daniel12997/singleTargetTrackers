@@ -1,0 +1,59 @@
+#ifndef STT_MODELS_MEASUREMENT_ELEVATION_HPP
+#define STT_MODELS_MEASUREMENT_ELEVATION_HPP
+
+// Elevation measurement model (1D).
+//
+// z = [elevation]^T (spec:L651, L673)
+// Angle wrapping applies to elevation component (spec:L720-731).
+//
+// References:
+//   Blackman & Popoli (1999) (spec:L1120)
+//   Crouse (2014) (spec:L1122)
+
+#include <stt/models/measurement/measurement_primitives.hpp>
+#include <stt/models/motion/state_traits.hpp>
+#include <armadillo>
+#include <vector>
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
+#include <armadillo>
+#pragma GCC diagnostic pop
+
+namespace stt {
+
+template <typename Frame>
+struct Elevation {
+    static constexpr int kMeasDim = 1;
+
+    template <typename MotionModel, typename Platform>
+    arma::vec h(const arma::vec& x, const Platform& platform) const {
+        return arma::vec({
+            meas::elevationNED<MotionModel>(x, platform)
+        });
+    }
+
+    template <typename MotionModel, typename Platform>
+    arma::mat H(const arma::vec& x, const Platform& platform) const {
+        arma::mat Hmat(1, state_traits<MotionModel>::kStateDim);
+        Hmat.row(0) = meas::elevationJacobianNED<MotionModel>(x, platform);
+        return Hmat;
+    }
+
+    template <typename MotionModel, typename Platform>
+    arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
+        return arma::zeros(1, 3);
+    }
+
+    std::vector<bool> isAngularComponent() const {
+        return {true};
+    }
+};
+
+template <typename Frame>
+constexpr int Elevation<Frame>::kMeasDim;
+
+}  // namespace stt
+
+#endif  // STT_MODELS_MEASUREMENT_ELEVATION_HPP
