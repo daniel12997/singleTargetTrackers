@@ -1,10 +1,13 @@
 #include <stt/models/measurement/cartesian_position.hpp>
+#include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/platform/truth_platform.hpp>
 #include <gtest/gtest.h>
 #include <armadillo>
+#include <cmath>
 
 using namespace stt;
+using namespace stt::meas;
 
 TEST(CartesianPositionTest, MeasurementDimension) {
     using MeasModel = CartesianPosition<NED>;
@@ -43,4 +46,110 @@ TEST(CartesianPositionTest, IsLinear) {
     arma::vec hx = meas.template h<ConstantVelocity3D<>>(x, platform);
     arma::vec Hx = meas.template H<ConstantVelocity3D<>>(x, platform) * x;
     EXPECT_NEAR(arma::norm(hx - Hx), 0.0, 1e-12);
+}
+
+// Helper: numerical Jacobian for measurement functions
+template <typename Func>
+arma::mat numJac(Func f, const arma::vec& x, double eps = 1e-7) {
+    arma::vec f0 = f(x);
+    arma::mat J(f0.n_rows, x.n_rows);
+    for (arma::uword i = 0; i < x.n_rows; ++i) {
+        arma::vec xp = x, xm = x;
+        xp(i) += eps;
+        xm(i) -= eps;
+        J.col(i) = (f(xp) - f(xm)) / (2.0 * eps);
+    }
+    return J;
+}
+
+TEST(MeasPrimitivesTest, AzimuthComputation) {
+    // Target at [1000, 1000, 0], sensor at origin, NED frame
+    // azimuth = atan2(east, north) = atan2(1000, 1000) = pi/4
+    arma::vec x = {1000, 1000, 0, 0, 0, 0};
+    TruthPlatform platform({0, 0, 0});
+    double az = azimuthNED<ConstantVelocity3D<>>(x, platform);
+    EXPECT_NEAR(az, M_PI / 4.0, 1e-10);
+}
+
+TEST(MeasPrimitivesTest, ElevationComputation) {
+    // Target at [1000, 0, -500], sensor at origin, NED
+    // In NED: down is positive z, so target is above (z=-500)
+    // elevation = atan2(-(-500), 1000) = atan2(500, 1000)
+    arma::vec x = {1000, 0, -500, 0, 0, 0};
+    TruthPlatform platform({0, 0, 0});
+    double el = elevationNED<ConstantVelocity3D<>>(x, platform);
+    EXPECT_NEAR(el, std::atan2(500.0, 1000.0), 1e-10);
+}
+
+TEST(MeasPrimitivesTest, RangeComputation) {
+    arma::vec x = {3000, 4000, 0, 0, 0, 0};
+    TruthPlatform platform({0, 0, 0});
+    double r = range<ConstantVelocity3D<>, NED>(x, platform);
+    EXPECT_NEAR(r, 5000.0, 1e-10);
+}
+
+TEST(MeasPrimitivesTest, RangeRateComputation) {
+    // Target moving directly away from sensor at 100 m/s (spec:L762-766)
+    // h_rr = (v_target - v_platform) . (x_target - x_platform) / ||x - x_p||
+    arma::vec x = {1000, 0, 0, 100, 0, 0};  // moving along x
+    TruthPlatform platform({0, 0, 0});
+    double rr = rangeRate<ConstantVelocity3D<>, NED>(x, platform);
+    EXPECT_NEAR(rr, 100.0, 1e-10);
+}
+
+TEST(MeasPrimitivesTest, RangeRateWithMovingSensor) {
+    // Target stationary, sensor moving toward it (spec:L762-766)
+    arma::vec x = {1000, 0, 0, 0, 0, 0};
+    TruthPlatform platform({0, 0, 0}, {50, 0, 0});  // sensor moving at 50 m/s toward target
+    double rr = rangeRate<ConstantVelocity3D<>, NED>(x, platform);
+    // Range rate = (v_target - v_platform) . los = (0 - 50) * 1 = -50
+    EXPECT_NEAR(rr, -50.0, 1e-10);
+}
+
+TEST(MeasPrimitivesTest, AzimuthJacobianNumerical) {
+    arma::vec x = {1000, 500, -200, 10, 20, 30};
+    TruthPlatform platform({100, 50, 0});
+    arma::rowvec Hrow = azimuthJacobianNED<ConstantVelocity3D<>>(x, platform);
+
+    auto f = [&](const arma::vec& xs) -> arma::vec {
+        return {azimuthNED<ConstantVelocity3D<>>(xs, platform)};
+    };
+    arma::mat Jnum = numJac(f, x);
+    EXPECT_NEAR(arma::norm(Hrow - Jnum, "fro"), 0.0, 1e-4);
+}
+
+TEST(MeasPrimitivesTest, ElevationJacobianNumerical) {
+    arma::vec x = {1000, 500, -200, 10, 20, 30};
+    TruthPlatform platform({100, 50, 0});
+    arma::rowvec Hrow = elevationJacobianNED<ConstantVelocity3D<>>(x, platform);
+
+    auto f = [&](const arma::vec& xs) -> arma::vec {
+        return {elevationNED<ConstantVelocity3D<>>(xs, platform)};
+    };
+    arma::mat Jnum = numJac(f, x);
+    EXPECT_NEAR(arma::norm(Hrow - Jnum, "fro"), 0.0, 1e-4);
+}
+
+TEST(MeasPrimitivesTest, RangeJacobianNumerical) {
+    arma::vec x = {1000, 500, -200, 10, 20, 30};
+    TruthPlatform platform({100, 50, 0});
+    arma::rowvec Hrow = rangeJacobian<ConstantVelocity3D<>, NED>(x, platform);
+
+    auto f = [&](const arma::vec& xs) -> arma::vec {
+        return {range<ConstantVelocity3D<>, NED>(xs, platform)};
+    };
+    arma::mat Jnum = numJac(f, x);
+    EXPECT_NEAR(arma::norm(Hrow - Jnum, "fro"), 0.0, 1e-4);
+}
+
+TEST(MeasPrimitivesTest, RangeRateJacobianNumerical) {
+    arma::vec x = {1000, 500, -200, 10, 20, 30};
+    TruthPlatform platform({100, 50, 0}, {5, -3, 1});
+    arma::rowvec Hrow = rangeRateJacobian<ConstantVelocity3D<>, NED>(x, platform);
+
+    auto f = [&](const arma::vec& xs) -> arma::vec {
+        return {rangeRate<ConstantVelocity3D<>, NED>(xs, platform)};
+    };
+    arma::mat Jnum = numJac(f, x);
+    EXPECT_NEAR(arma::norm(Hrow - Jnum, "fro"), 0.0, 1e-3);
 }
