@@ -85,7 +85,6 @@ public:
 
         // Innovation covariance: S = H*P*H' + R
         this->S_ = H * this->P_ * H.t() + R;
-        this->enforceSymmetry(this->S_);
 
         // Kalman gain: K = P*H' * inv(S)
         // Using arma::solve for numerical stability

@@ -130,7 +130,6 @@ protected:
     arma::mat P_;          // State covariance
     arma::vec innovation_; // Innovation from last update
     arma::mat S_;          // Innovation covariance from last update
-    bool initialized_ = false;
 
     MotionModel motionModel_;
     MeasurementModel measModel_;
