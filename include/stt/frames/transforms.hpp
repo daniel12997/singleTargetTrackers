@@ -33,6 +33,9 @@ namespace wgs84 {
     static constexpr double ep2 = (a * a - b * b) / (b * b);  // second eccentricity squared
 }
 
+// Implementation details — internal helper functions
+namespace detail {
+
 // Helper: single invocation of Bowring iterative method
 // Returns [lat, lon, alt]
 inline arma::vec3 bowringMethod(const arma::vec3& ecef) {
@@ -64,6 +67,45 @@ inline arma::vec3 bowringMethod(const arma::vec3& ecef) {
     result(2) = alt;
     return result;
 }
+
+// Rotation matrix from ECEF to NED at reference point (lat, lon)
+inline arma::mat33 ecefToNedRotation(double refLat, double refLon) {
+    const double slat = std::sin(refLat), clat = std::cos(refLat);
+    const double slon = std::sin(refLon), clon = std::cos(refLon);
+
+    arma::mat33 R;
+    R(0, 0) = -slat * clon;  R(0, 1) = -slat * slon;  R(0, 2) = clat;
+    R(1, 0) = -slon;         R(1, 1) = clon;           R(1, 2) = 0.0;
+    R(2, 0) = -clat * clon;  R(2, 1) = -clat * slon;  R(2, 2) = -slat;
+
+    return R;
+}
+
+// FSD rotation: R_fsd = R_roll * R_pitch * R_heading
+// Heading: rotation about z-axis (down in NED)
+// Pitch: rotation about y-axis (East in NED)
+// Roll: rotation about x-axis (North in NED)
+// Convention: ZYX Euler angles applied as heading first, then pitch, then roll
+inline arma::mat33 nedToFsdRotation(double heading, double pitch, double roll) {
+    const double ch = std::cos(heading), sh = std::sin(heading);
+    const double cp = std::cos(pitch),   sp = std::sin(pitch);
+    const double cr = std::cos(roll),    sr = std::sin(roll);
+
+    arma::mat33 R;
+    R(0, 0) = ch * cp;
+    R(0, 1) = sh * cp;
+    R(0, 2) = -sp;
+    R(1, 0) = ch * sp * sr - sh * cr;
+    R(1, 1) = sh * sp * sr + ch * cr;
+    R(1, 2) = cp * sr;
+    R(2, 0) = ch * sp * cr + sh * sr;
+    R(2, 1) = sh * sp * cr - ch * sr;
+    R(2, 2) = cp * cr;
+
+    return R;
+}
+
+}  // namespace detail
 
 // -------------------------------------------------------------------
 // LLA <-> ECEF  (spec:L796-797)
@@ -116,7 +158,7 @@ inline arma::vec3 llaToEcef(const arma::vec3& lla) {
 // Uses Bowring iterative method (spec:L801, L1136)
 // Converges in one iteration for terrestrial altitudes.
 inline arma::vec3 ecefToLla(const arma::vec3& ecef, arma::mat33& J) {
-    arma::vec3 lla = bowringMethod(ecef);
+    arma::vec3 lla = detail::bowringMethod(ecef);
 
     // Jacobian d(lla)/d(ecef): computed as inverse of d(ecef)/d(lla) from llaToEcef
     arma::mat33 J_fwd;
@@ -135,23 +177,10 @@ inline arma::vec3 ecefToLla(const arma::vec3& ecef) {
 // ECEF <-> NED  (spec:L790-791)
 // -------------------------------------------------------------------
 
-// Rotation matrix from ECEF to NED at reference point (lat, lon)
-inline arma::mat33 ecefToNedRotation(double refLat, double refLon) {
-    const double slat = std::sin(refLat), clat = std::cos(refLat);
-    const double slon = std::sin(refLon), clon = std::cos(refLon);
-
-    arma::mat33 R;
-    R(0, 0) = -slat * clon;  R(0, 1) = -slat * slon;  R(0, 2) = clat;
-    R(1, 0) = -slon;         R(1, 1) = clon;           R(1, 2) = 0.0;
-    R(2, 0) = -clat * clon;  R(2, 1) = -clat * slon;  R(2, 2) = -slat;
-
-    return R;
-}
-
 inline arma::vec3 ecefToNed(const arma::vec3& ecef, double refLat, double refLon,
                             double refAlt, arma::mat33& J) {
     arma::vec3 ecefRef = llaToEcef(arma::vec({refLat, refLon, refAlt}));
-    arma::mat33 R = ecefToNedRotation(refLat, refLon);
+    arma::mat33 R = detail::ecefToNedRotation(refLat, refLon);
     J = R;  // Jacobian is the constant rotation matrix
     return R * (ecef - ecefRef);
 }
@@ -164,7 +193,7 @@ inline arma::vec3 ecefToNed(const arma::vec3& ecef, double refLat, double refLon
 inline arma::vec3 nedToEcef(const arma::vec3& ned, double refLat, double refLon,
                             double refAlt, arma::mat33& J) {
     arma::vec3 ecefRef = llaToEcef(arma::vec({refLat, refLon, refAlt}));
-    arma::mat33 R = ecefToNedRotation(refLat, refLon);
+    arma::mat33 R = detail::ecefToNedRotation(refLat, refLon);
     J = R.t();  // Jacobian is R^T
     return R.t() * ned + ecefRef;
 }
@@ -218,33 +247,9 @@ inline arma::vec3 enuToNed(const arma::vec3& enu) {
 // NED <-> FSD  (spec:L795-796)
 // -------------------------------------------------------------------
 
-// FSD rotation: R_fsd = R_roll * R_pitch * R_heading
-// Heading: rotation about z-axis (down in NED)
-// Pitch: rotation about y-axis (East in NED)
-// Roll: rotation about x-axis (North in NED)
-// Convention: ZYX Euler angles applied as heading first, then pitch, then roll
-inline arma::mat33 nedToFsdRotation(double heading, double pitch, double roll) {
-    const double ch = std::cos(heading), sh = std::sin(heading);
-    const double cp = std::cos(pitch),   sp = std::sin(pitch);
-    const double cr = std::cos(roll),    sr = std::sin(roll);
-
-    arma::mat33 R;
-    R(0, 0) = ch * cp;
-    R(0, 1) = sh * cp;
-    R(0, 2) = -sp;
-    R(1, 0) = ch * sp * sr - sh * cr;
-    R(1, 1) = sh * sp * sr + ch * cr;
-    R(1, 2) = cp * sr;
-    R(2, 0) = ch * sp * cr + sh * sr;
-    R(2, 1) = sh * sp * cr - ch * sr;
-    R(2, 2) = cp * cr;
-
-    return R;
-}
-
 inline arma::vec3 nedToFsd(const arma::vec3& ned, double heading, double pitch,
                            double roll, arma::mat33& J) {
-    arma::mat33 R = nedToFsdRotation(heading, pitch, roll);
+    arma::mat33 R = detail::nedToFsdRotation(heading, pitch, roll);
     J = R;  // Jacobian w.r.t. position is the rotation matrix
     return R * ned;
 }
@@ -256,7 +261,7 @@ inline arma::vec3 nedToFsd(const arma::vec3& ned, double heading, double pitch, 
 
 inline arma::vec3 fsdToNed(const arma::vec3& fsd, double heading, double pitch,
                            double roll, arma::mat33& J) {
-    arma::mat33 R = nedToFsdRotation(heading, pitch, roll);
+    arma::mat33 R = detail::nedToFsdRotation(heading, pitch, roll);
     J = R.t();
     return R.t() * fsd;
 }
@@ -273,7 +278,7 @@ inline arma::vec3 fsdToNed(const arma::vec3& fsd, double heading, double pitch, 
 // Sensor frame is related to FSD by fixed mounting angles (same rotation structure)
 inline arma::vec3 fsdToSensor(const arma::vec3& fsd, double azBias, double elBias,
                               double rollBias, arma::mat33& J) {
-    arma::mat33 R = nedToFsdRotation(azBias, elBias, rollBias);
+    arma::mat33 R = detail::nedToFsdRotation(azBias, elBias, rollBias);
     J = R;
     return R * fsd;
 }
@@ -285,7 +290,7 @@ inline arma::vec3 fsdToSensor(const arma::vec3& fsd, double azBias, double elBia
 
 inline arma::vec3 sensorToFsd(const arma::vec3& sensor, double azBias, double elBias,
                               double rollBias, arma::mat33& J) {
-    arma::mat33 R = nedToFsdRotation(azBias, elBias, rollBias);
+    arma::mat33 R = detail::nedToFsdRotation(azBias, elBias, rollBias);
     J = R.t();
     return R.t() * sensor;
 }

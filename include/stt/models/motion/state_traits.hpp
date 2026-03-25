@@ -13,7 +13,12 @@
 //
 // Reference: spec lines 104-117
 
+// Suppress Armadillo's internal conversion warnings
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
 #include <armadillo>
+#pragma GCC diagnostic pop
 #include <array>
 #include <type_traits>
 

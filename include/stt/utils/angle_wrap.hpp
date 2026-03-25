@@ -4,7 +4,7 @@
 // AngleWrap<T> — lightweight value-wrapper with wrapped subtraction.
 //
 // Subtraction wraps the result to [-pi, pi]. Comparison operators operate
-// on the stored value (total order, not circular ordering). Implicit
+// on the wrapped value in [-pi, pi] (total order, not circular ordering). Implicit
 // conversion to/from T. Addition is NOT overloaded — angular corrections
 // are applied explicitly where needed.
 //

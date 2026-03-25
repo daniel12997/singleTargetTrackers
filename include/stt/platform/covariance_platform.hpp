@@ -9,7 +9,12 @@
 //
 // Accepts 3x3 (position-only) or 6x6 (position+velocity) covariance (spec:L768).
 
+// Suppress Armadillo's internal conversion warnings
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
 #include <armadillo>
+#pragma GCC diagnostic pop
 #include <stdexcept>
 
 namespace stt {

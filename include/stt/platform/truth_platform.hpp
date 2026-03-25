@@ -4,7 +4,12 @@
 // TruthPlatform — sensor position known exactly (spec:L203-204).
 // Carries position and velocity. Velocity defaults to zero (stationary sensor).
 
+// Suppress Armadillo's internal conversion warnings
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
 #include <armadillo>
+#pragma GCC diagnostic pop
 
 namespace stt {
 
