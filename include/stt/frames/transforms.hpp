@@ -34,7 +34,7 @@ namespace wgs84 {
     constexpr double b = a * (1.0 - f);           // semi-minor axis
     constexpr double e2 = 2.0 * f - f * f;        // first eccentricity squared
     constexpr double ep2 = (a * a - b * b) / (b * b);  // second eccentricity squared
-}
+}  // namespace wgs84
 
 // Helper: single invocation of Bowring iterative method
 // Returns [lat, lon, alt]
@@ -105,7 +105,6 @@ inline arma::mat33 nedToFsdRotation(double heading, double pitch, double roll) {
     return R;
 }
 
-}  // namespace wgs84
 }  // namespace detail
 
 // -------------------------------------------------------------------
