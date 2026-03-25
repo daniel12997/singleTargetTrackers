@@ -6,15 +6,18 @@
 using namespace stt;
 
 // Helper: numerical Jacobian via central differences
+// Uses input-scaled step h = eps * (1 + |x(i)|) to avoid catastrophic
+// cancellation when input components have large magnitude (e.g. ECEF in metres).
 template <typename Func>
 arma::mat numericalJacobian(Func f, const arma::vec& x, double eps = 1e-7) {
     arma::vec f0 = f(x);
     arma::mat J(f0.n_rows, x.n_rows);
     for (arma::uword i = 0; i < x.n_rows; ++i) {
         arma::vec xp = x, xm = x;
-        xp(i) += eps;
-        xm(i) -= eps;
-        J.col(i) = (f(xp) - f(xm)) / (2.0 * eps);
+        const double h = eps * (1.0 + std::abs(x(i)));
+        xp(i) += h;
+        xm(i) -= h;
+        J.col(i) = (f(xp) - f(xm)) / (2.0 * h);
     }
     return J;
 }

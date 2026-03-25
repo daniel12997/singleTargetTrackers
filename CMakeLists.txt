@@ -9,7 +9,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Note: -Wconversion and -Wsign-conversion are intentional. All loop counters
 # must use arma::uword (not int) when indexing Armadillo containers to avoid
 # signed/unsigned conversion warnings treated as errors.
-add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion -Wshadow)
+# Apply these settings only to our own code (not external dependencies)
+set(STT_STRICT_FLAGS -Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion -Wshadow)
 
 # Sanitizers for test builds (ASan + UBSan)
 option(STT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" ON)
@@ -37,6 +38,8 @@ target_include_directories(stt INTERFACE
     $<INSTALL_INTERFACE:include>
 )
 target_link_libraries(stt INTERFACE armadillo)
+# Apply strict warnings to stt consumers (our tests)
+target_compile_options(stt INTERFACE ${STT_STRICT_FLAGS})
 
 # Testing
 option(STT_BUILD_TESTS "Build tests" ON)
