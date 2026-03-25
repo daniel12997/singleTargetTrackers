@@ -1,0 +1,46 @@
+cmake_minimum_required(VERSION 3.14)
+project(singleTargetTrackers VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Strict warnings — all code must compile warning-free
+# Note: -Wconversion and -Wsign-conversion are intentional. All loop counters
+# must use arma::uword (not int) when indexing Armadillo containers to avoid
+# signed/unsigned conversion warnings treated as errors.
+add_compile_options(-Wall -Wextra -Wpedantic -Werror -Wconversion -Wsign-conversion -Wshadow)
+
+# Sanitizers for test builds (ASan + UBSan)
+option(STT_ENABLE_SANITIZERS "Enable AddressSanitizer and UndefinedBehaviorSanitizer" ON)
+if(STT_ENABLE_SANITIZERS)
+    add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer -g3)
+    add_link_options(-fsanitize=address,undefined)
+endif()
+
+# CPM package manager
+include(cmake/CPM.cmake)
+
+# Armadillo via CPM (source moved to GitLab)
+CPMAddPackage(
+    NAME armadillo
+    GIT_REPOSITORY https://gitlab.com/conradsnicta/armadillo-code.git
+    GIT_TAG 14.6.2
+    OPTIONS
+        "BUILD_SMOKE_TEST OFF"
+)
+
+# Header-only library target
+add_library(stt INTERFACE)
+target_include_directories(stt INTERFACE
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+    $<INSTALL_INTERFACE:include>
+)
+target_link_libraries(stt INTERFACE armadillo)
+
+# Testing
+option(STT_BUILD_TESTS "Build tests" ON)
+if(STT_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()

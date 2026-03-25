@@ -1,0 +1,22 @@
+CPMAddPackage(
+    NAME googletest
+    GITHUB_REPOSITORY google/googletest
+    GIT_TAG v1.14.0
+    OPTIONS
+        "INSTALL_GTEST OFF"
+        "gtest_force_shared_crt ON"
+)
+
+# Helper function to add a test
+function(stt_add_test TEST_NAME TEST_SOURCE)
+    add_executable(${TEST_NAME} ${TEST_SOURCE})
+    target_link_libraries(${TEST_NAME} PRIVATE stt GTest::gtest_main)
+    add_test(NAME ${TEST_NAME} COMMAND ${TEST_NAME})
+    # Sanitizer runtime options for Linux — enable symbolization, stack traces,
+    # and halt-on-error so failures are caught immediately in CI and locally.
+    set_tests_properties(${TEST_NAME} PROPERTIES ENVIRONMENT
+        "ASAN_OPTIONS=detect_leaks=1:halt_on_error=1:symbolize=1:print_stacktrace=1;\
+UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;\
+LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/lsan_suppressions.txt"
+    )
+endfunction()
