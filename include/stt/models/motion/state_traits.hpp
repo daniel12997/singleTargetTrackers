@@ -13,6 +13,7 @@
 //
 // Reference: spec lines 104-117
 
+// Required by motion model specializations (Stage 2+)
 // Suppress Armadillo's internal conversion warnings
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"

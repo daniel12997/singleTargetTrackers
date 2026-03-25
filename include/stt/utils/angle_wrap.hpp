@@ -15,6 +15,10 @@
 
 namespace stt {
 
+namespace detail {
+    static constexpr double kPi = 3.141592653589793238462643383279502884;
+}
+
 template <typename T>
 class AngleWrap {
 public:
@@ -45,9 +49,9 @@ private:
 
     static T wrap(T angle) {
         // Wrap to [-pi, pi] using fmod-based approach
-        angle = std::fmod(angle + M_PI, 2.0 * M_PI);
-        if (angle < 0) angle += 2.0 * M_PI;
-        return angle - M_PI;
+        angle = std::fmod(angle + detail::kPi, 2.0 * detail::kPi);
+        if (angle < 0) angle += 2.0 * detail::kPi;
+        return angle - detail::kPi;
     }
 };
 

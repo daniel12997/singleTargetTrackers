@@ -24,17 +24,17 @@
 
 namespace stt {
 
-// WGS-84 ellipsoid constants (spec:L1138)
-namespace wgs84 {
-    static constexpr double a = 6378137.0;               // semi-major axis (m)
-    static constexpr double f = 1.0 / 298.257223563;     // flattening
-    static constexpr double b = a * (1.0 - f);           // semi-minor axis
-    static constexpr double e2 = 2.0 * f - f * f;        // first eccentricity squared
-    static constexpr double ep2 = (a * a - b * b) / (b * b);  // second eccentricity squared
-}
-
 // Implementation details — internal helper functions
 namespace detail {
+
+// WGS-84 ellipsoid constants (spec:L1138)
+namespace wgs84 {
+    constexpr double a = 6378137.0;               // semi-major axis (m)
+    constexpr double f = 1.0 / 298.257223563;     // flattening
+    constexpr double b = a * (1.0 - f);           // semi-minor axis
+    constexpr double e2 = 2.0 * f - f * f;        // first eccentricity squared
+    constexpr double ep2 = (a * a - b * b) / (b * b);  // second eccentricity squared
+}
 
 // Helper: single invocation of Bowring iterative method
 // Returns [lat, lon, alt]
@@ -105,6 +105,7 @@ inline arma::mat33 nedToFsdRotation(double heading, double pitch, double roll) {
     return R;
 }
 
+}  // namespace wgs84
 }  // namespace detail
 
 // -------------------------------------------------------------------
@@ -118,16 +119,16 @@ inline arma::vec3 llaToEcef(const arma::vec3& lla, arma::mat33& J) {
     const double slat = std::sin(lat), clat = std::cos(lat);
     const double slon = std::sin(lon), clon = std::cos(lon);
 
-    const double N = wgs84::a / std::sqrt(1.0 - wgs84::e2 * slat * slat);
+    const double N = detail::wgs84::a / std::sqrt(1.0 - detail::wgs84::e2 * slat * slat);
 
     arma::vec3 ecef;
     ecef(0) = (N + alt) * clat * clon;
     ecef(1) = (N + alt) * clat * slon;
-    ecef(2) = (N * (1.0 - wgs84::e2) + alt) * slat;
+    ecef(2) = (N * (1.0 - detail::wgs84::e2) + alt) * slat;
 
     // Jacobian d(ecef)/d(lla)
-    const double dN_dlat = wgs84::a * wgs84::e2 * slat * clat /
-                           std::pow(1.0 - wgs84::e2 * slat * slat, 1.5);
+    const double dN_dlat = detail::wgs84::a * detail::wgs84::e2 * slat * clat /
+                           std::pow(1.0 - detail::wgs84::e2 * slat * slat, 1.5);
 
     // dx/dlat, dx/dlon, dx/dalt
     J(0, 0) = dN_dlat * clat * clon - (N + alt) * slat * clon;
@@ -140,8 +141,8 @@ inline arma::vec3 llaToEcef(const arma::vec3& lla, arma::mat33& J) {
     J(1, 2) = clat * slon;
 
     // dz/dlat, dz/dlon, dz/dalt
-    const double dNe2_dlat = (1.0 - wgs84::e2) * dN_dlat;
-    J(2, 0) = dNe2_dlat * slat + (N * (1.0 - wgs84::e2) + alt) * clat;
+    const double dNe2_dlat = (1.0 - detail::wgs84::e2) * dN_dlat;
+    J(2, 0) = dNe2_dlat * slat + (N * (1.0 - detail::wgs84::e2) + alt) * clat;
     J(2, 1) = 0.0;
     J(2, 2) = slat;
 
@@ -179,7 +180,9 @@ inline arma::vec3 ecefToLla(const arma::vec3& ecef) {
 
 inline arma::vec3 ecefToNed(const arma::vec3& ecef, double refLat, double refLon,
                             double refAlt, arma::mat33& J) {
-    arma::vec3 ecefRef = llaToEcef(arma::vec({refLat, refLon, refAlt}));
+    arma::vec3 lla_tmp;
+    lla_tmp(0) = refLat; lla_tmp(1) = refLon; lla_tmp(2) = refAlt;
+    arma::vec3 ecefRef = llaToEcef(lla_tmp);
     arma::mat33 R = detail::ecefToNedRotation(refLat, refLon);
     J = R;  // Jacobian is the constant rotation matrix
     return R * (ecef - ecefRef);
@@ -192,7 +195,9 @@ inline arma::vec3 ecefToNed(const arma::vec3& ecef, double refLat, double refLon
 
 inline arma::vec3 nedToEcef(const arma::vec3& ned, double refLat, double refLon,
                             double refAlt, arma::mat33& J) {
-    arma::vec3 ecefRef = llaToEcef(arma::vec({refLat, refLon, refAlt}));
+    arma::vec3 lla_tmp;
+    lla_tmp(0) = refLat; lla_tmp(1) = refLon; lla_tmp(2) = refAlt;
+    arma::vec3 ecefRef = llaToEcef(lla_tmp);
     arma::mat33 R = detail::ecefToNedRotation(refLat, refLon);
     J = R.t();  // Jacobian is R^T
     return R.t() * ned + ecefRef;
