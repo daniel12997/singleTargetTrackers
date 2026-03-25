@@ -188,16 +188,5 @@ TEST(KalmanFilterTest, CovariancePositiveDefiniteAfterManyCycles) {
     }
     arma::mat P = tracker.getCovariance();
     arma::mat L;
-    bool result = false;
-    try {
-        result = arma::chol(L, P, "lower");
-    } catch (...) {
-        // LAPACK not available, fall back to checking diagonal
-        EXPECT_NEAR(arma::norm(P - P.t(), "fro"), 0.0, 1e-10);
-        for (arma::uword i = 0; i < P.n_rows; ++i) {
-            EXPECT_GT(P(i, i), 0.0);
-        }
-        return;
-    }
-    EXPECT_TRUE(result);
+    EXPECT_TRUE(arma::chol(L, P, "lower"));
 }

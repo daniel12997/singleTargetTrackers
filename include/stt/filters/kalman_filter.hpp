@@ -88,12 +88,8 @@ public:
         this->enforceSymmetry(this->S_);
 
         // Kalman gain: K = P*H' * inv(S)
-        arma::mat PH = this->P_ * H.t();
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-        arma::mat S_inv = arma::inv_sympd(this->S_);
-#pragma GCC diagnostic pop
-        arma::mat K = PH * S_inv;
+        // Using arma::solve for numerical stability
+        arma::mat K = arma::solve(this->S_, H * this->P_).t();
 
         // Update state: x = x + K*innovation
         this->x_ = this->x_ + K * this->innovation_;

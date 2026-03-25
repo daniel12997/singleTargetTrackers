@@ -70,11 +70,8 @@ public:
     // Get innovation distance (Mahalanobis distance squared) from last update
     double getInnovationDistance() const {
         if (innovation_.n_rows == 0) return 0.0;
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-        arma::mat S_inv = arma::inv_sympd(S_);
-#pragma GCC diagnostic pop
-        return arma::as_scalar(innovation_.t() * S_inv * innovation_);
+        arma::vec d = arma::solve(S_, innovation_);
+        return arma::dot(innovation_, d);
     }
 
     // Predict with default platform (NonePlatform)
@@ -113,11 +110,7 @@ public:
             }
         }
         arma::mat S = H * P_ * H.t() + R;
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-        arma::mat S_inv = arma::inv_sympd(S);
-#pragma GCC diagnostic pop
-        return arma::as_scalar(innov.t() * S_inv * innov);
+        return arma::dot(innov, arma::solve(S, innov));
     }
 
     // Gated update: calls updateImpl only if measurement passes gate
