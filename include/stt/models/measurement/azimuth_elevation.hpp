@@ -10,8 +10,10 @@
 //   Blackman & Popoli (1999) (spec:L1120)
 //   Crouse (2014) (spec:L1122)
 
+#include <stt/frames/ned.hpp>
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
+#include <type_traits>
 #include <vector>
 
 #pragma GCC diagnostic push
@@ -24,6 +26,9 @@ namespace stt {
 
 template <typename Frame>
 struct AzEl {
+    static_assert(std::is_same<Frame, NED>::value,
+        "Non-NED frames not yet implemented (Stage 5)");
+
     static constexpr int kMeasDim = 2;
 
     template <typename MotionModel, typename Platform>

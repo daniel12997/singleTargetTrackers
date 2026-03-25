@@ -10,8 +10,10 @@
 //   Blackman & Popoli (1999) (spec:L1120)
 //   Crouse (2014) (spec:L1122)
 
+#include <stt/frames/ned.hpp>
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
+#include <type_traits>
 #include <armadillo>
 #include <vector>
 
@@ -27,6 +29,9 @@ namespace stt {
 // parameter — the filter provides MotionModel when calling these methods.
 template <typename Frame>
 struct AzElRange {
+    static_assert(std::is_same<Frame, NED>::value,
+        "Non-NED frames not yet implemented (Stage 5)");
+
     static constexpr int kMeasDim = 3;
 
     // MotionModel is a template parameter on the member functions, provided by

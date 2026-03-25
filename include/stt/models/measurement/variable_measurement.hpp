@@ -10,8 +10,10 @@
 // References:
 //   Blackman & Popoli (1999) (spec:L1120)
 
+#include <stt/frames/ned.hpp>
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
+#include <type_traits>
 #include <vector>
 
 #pragma GCC diagnostic push
@@ -48,6 +50,9 @@ struct ObsRr {};
 
 template <typename Frame, typename... Observables>
 struct VariableMeasurement {
+    static_assert(std::is_same<Frame, NED>::value,
+        "Non-NED frames not yet implemented (Stage 5)");
+
     // kMeasDim = superset size (spec:L718)
     static constexpr int kMeasDim = sizeof...(Observables);
 
@@ -98,6 +103,11 @@ struct VariableMeasurement {
         if (mask & R)  result.push_back(false);
         if (mask & Rr) result.push_back(false);
         return result;
+    }
+
+    std::vector<bool> isAngularComponent() const {
+        // Return flags for all configured observables
+        return isAngularComponent(Az | El | R | Rr);
     }
 
 private:
