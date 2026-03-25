@@ -49,9 +49,10 @@ private:
 
     static T wrap(T angle) {
         // Wrap to [-pi, pi] using fmod-based approach
-        angle = std::fmod(angle + detail::kPi, 2.0 * detail::kPi);
-        if (angle < 0) angle += 2.0 * detail::kPi;
-        return angle - detail::kPi;
+        const T pi = static_cast<T>(detail::kPi);
+        angle = std::fmod(angle + pi, static_cast<T>(2.0) * pi);
+        if (angle < 0) angle += static_cast<T>(2.0) * pi;
+        return angle - pi;
     }
 };
 

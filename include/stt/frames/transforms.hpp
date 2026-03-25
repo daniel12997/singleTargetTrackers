@@ -68,7 +68,9 @@ inline arma::vec3 bowringMethod(const arma::vec3& ecef) {
     return result;
 }
 
-// Rotation matrix from ECEF to NED at reference point (lat, lon)
+// Internal helpers — rotation matrices used by public transform functions.
+// Kept in detail:: to avoid polluting the public API surface. If external
+// access is needed, use the public transform functions which compose these.
 inline arma::mat33 ecefToNedRotation(double refLat, double refLon) {
     const double slat = std::sin(refLat), clat = std::cos(refLat);
     const double slon = std::sin(refLon), clon = std::cos(refLon);
