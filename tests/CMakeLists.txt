@@ -23,3 +23,5 @@ endfunction()
 
 stt_add_test(test_angle_wrap unit/test_angle_wrap.cpp)
 stt_add_test(test_transforms unit/test_transforms.cpp)
+stt_add_test(test_motion_models unit/test_motion_models.cpp)
+stt_add_test(test_measurement_models unit/test_measurement_models.cpp)
