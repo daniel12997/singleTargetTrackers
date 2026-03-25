@@ -20,3 +20,5 @@ UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1;\
 LSAN_OPTIONS=suppressions=${CMAKE_SOURCE_DIR}/lsan_suppressions.txt"
     )
 endfunction()
+
+stt_add_test(test_angle_wrap unit/test_angle_wrap.cpp)
