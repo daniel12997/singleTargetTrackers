@@ -57,7 +57,7 @@ TEST(AngleWrapTest, ComparisonOperators) {
 TEST(AngleWrapTest, ComparisonWrapsBeforeComparing) {
     // Values outside [-pi, pi] must be wrapped before comparison (spec:L733)
     AngleWrap<double> a(7.0);   // wrap(7.0) ≈ 0.717
-    AngleWrap<double> b(3.14);  // wrap(3.14) = 3.14
+    AngleWrap<double> b(3.14);  // 3.14 < pi, so wrap(3.14) ≈ 3.14
     EXPECT_TRUE(a < b);  // 0.717 < 3.14 (after wrapping)
     EXPECT_FALSE(a > b);
 }
