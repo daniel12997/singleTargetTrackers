@@ -87,6 +87,20 @@ TEST(TransformsTest, NedToEnuAndBack) {
     EXPECT_DOUBLE_EQ(enu(2), 50.0);   // Up = -NED.z
 }
 
+TEST(TransformsTest, EnuToNedJacobianNumerical) {
+    arma::vec3 enu = arma::vec({200.0, 100.0, 50.0});
+
+    arma::mat33 Janalytic;
+    enuToNed(enu, Janalytic);
+
+    auto f = [&](const arma::vec& x) -> arma::vec {
+        arma::mat33 J;
+        return enuToNed(x, J);
+    };
+    arma::mat Jnum = numericalJacobian(f, enu);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
+}
+
 TEST(TransformsTest, NedToFsdAndBack) {
     // heading=0, pitch=0, roll=0 should be identity
     arma::vec3 ned = arma::vec({100.0, 200.0, -50.0});
@@ -112,6 +126,21 @@ TEST(TransformsTest, NedToFsdJacobianNumerical) {
     EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
 }
 
+TEST(TransformsTest, FsdToNedJacobianNumerical) {
+    arma::vec3 fsd = arma::vec({100.0, 200.0, -50.0});
+    double heading = 0.5, pitch = 0.1, roll = -0.2;
+
+    arma::mat33 Janalytic;
+    fsdToNed(fsd, heading, pitch, roll, Janalytic);
+
+    auto f = [&](const arma::vec& x) -> arma::vec {
+        arma::mat33 J;
+        return fsdToNed(x, heading, pitch, roll, J);
+    };
+    arma::mat Jnum = numericalJacobian(f, fsd);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
+}
+
 TEST(TransformsTest, FsdToSensorAndBack) {
     arma::vec3 fsd = arma::vec({100.0, 50.0, -20.0});
     double azBias = 0.01, elBias = -0.005, rollBias = 0.002;
@@ -119,6 +148,36 @@ TEST(TransformsTest, FsdToSensorAndBack) {
     arma::vec3 sensor = fsdToSensor(fsd, azBias, elBias, rollBias, J1);
     arma::vec3 fsdBack = sensorToFsd(sensor, azBias, elBias, rollBias, J2);
     EXPECT_NEAR(arma::norm(fsd - fsdBack), 0.0, 1e-9);
+}
+
+TEST(TransformsTest, FsdToSensorJacobianNumerical) {
+    arma::vec3 fsd = arma::vec({100.0, 50.0, -20.0});
+    double azBias = 0.01, elBias = -0.005, rollBias = 0.002;
+
+    arma::mat33 Janalytic;
+    fsdToSensor(fsd, azBias, elBias, rollBias, Janalytic);
+
+    auto f = [&](const arma::vec& x) -> arma::vec {
+        arma::mat33 J;
+        return fsdToSensor(x, azBias, elBias, rollBias, J);
+    };
+    arma::mat Jnum = numericalJacobian(f, fsd);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
+}
+
+TEST(TransformsTest, SensorToFsdJacobianNumerical) {
+    arma::vec3 sensor = arma::vec({100.0, 50.0, -20.0});
+    double azBias = 0.01, elBias = -0.005, rollBias = 0.002;
+
+    arma::mat33 Janalytic;
+    sensorToFsd(sensor, azBias, elBias, rollBias, Janalytic);
+
+    auto f = [&](const arma::vec& x) -> arma::vec {
+        arma::mat33 J;
+        return sensorToFsd(x, azBias, elBias, rollBias, J);
+    };
+    arma::mat Jnum = numericalJacobian(f, sensor);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
 }
 
 TEST(TransformsTest, EcefToLlaAndBack) {
