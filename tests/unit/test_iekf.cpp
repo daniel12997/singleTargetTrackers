@@ -3,6 +3,7 @@
 #include <stt/filters/iterated_ekf.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/models/measurement/cartesian_position.hpp>
+#include <stt/models/measurement/azimuth_elevation_range.hpp>
 #include <stt/frames/ned.hpp>
 #include <stt/platform/truth_platform.hpp>
 #include <gtest/gtest.h>
@@ -85,4 +86,49 @@ TEST(IEKFTest, RespectsSingleIteration) {
 
     // Should not crash even with impossibly tight tolerance
     EXPECT_TRUE(tracker.getState().is_finite());
+}
+
+// AzElRange tests — verify IEKF with nonlinear measurement model
+
+using IEKF_CV_AzElRange = IEKF<ConstantVelocity3D<>, AzElRange<NED>>;
+
+TEST(IEKFTest, AzElRangeConstruction) {
+    IEKFParams<ConstantVelocity3D<>> params;
+    params.q = 1.0;
+    params.maxIterations = 10;
+    params.convergenceTol = 1e-6;
+    IEKF_CV_AzElRange tracker(params);
+}
+
+TEST(IEKFTest, AzElRangeConverges) {
+    // IEKF should converge with the nonlinear AzElRange measurement model.
+    // Target at [1000, 500, -200], sensor at origin.
+    IEKFParams<ConstantVelocity3D<>> params;
+    params.q = 1.0;
+    params.maxIterations = 20;
+    params.convergenceTol = 1e-8;
+    IEKF_CV_AzElRange tracker(params);
+
+    // Initialize with rough estimate near truth
+    arma::vec x0 = {950.0, 480.0, -190.0, 10.0, 5.0, -2.0};
+    arma::mat P0 = arma::eye(6, 6) * 10000.0;
+    tracker.setState(x0, P0);
+    tracker.predict(0.1);
+
+    // Generate a true measurement from the truth state
+    TruthPlatform platform({0.0, 0.0, 0.0});
+    arma::vec x_truth = {1000.0, 500.0, -200.0, 10.0, 5.0, -2.0};
+    AzElRange<NED> measModel;
+    arma::vec z = measModel.template h<ConstantVelocity3D<>>(x_truth, platform);
+
+    // Small measurement noise
+    arma::mat R = arma::diagmat(arma::vec({1e-4, 1e-4, 10.0}));
+    tracker.update(z, R, platform);
+
+    arma::vec x_updated = tracker.getState();
+    EXPECT_TRUE(x_updated.is_finite());
+
+    // Position estimates should be pulled toward truth
+    EXPECT_NEAR(x_updated(0), x_truth(0), 100.0);
+    EXPECT_NEAR(x_updated(1), x_truth(1), 100.0);
 }

@@ -12,7 +12,6 @@
 
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
-#include <armadillo>
 #include <vector>
 
 #pragma GCC diagnostic push

@@ -12,12 +12,12 @@
 
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
-#include <armadillo>
 #include <vector>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
+#include <armadillo>
 #pragma GCC diagnostic pop
 
 namespace stt {
@@ -39,24 +39,24 @@ inline bool operator&(ObservableMask a, ObservableMask b) {
 }
 
 // C++11 compatible: Observables are type tags, not non-type enum values.
-// Usage: VariableMeasurement<Frame, MotionModel, ObsAz, ObsEl, ObsR, ObsRr>
+// Usage: VariableMeasurement<Frame, ObsAz, ObsEl, ObsR, ObsRr>
 // The ObservableMask enum is used at runtime only (for the mask argument).
 struct ObsAz {};
 struct ObsEl {};
 struct ObsR {};
 struct ObsRr {};
 
-template <typename Frame, typename MotionModel, typename... Observables>
+template <typename Frame, typename... Observables>
 struct VariableMeasurement {
     // kMeasDim = superset size (spec:L718)
     static constexpr int kMeasDim = sizeof...(Observables);
 
-    template <typename Platform>
+    template <typename MotionModel, typename Platform>
     arma::vec h(const arma::vec& x, const Platform& platform, ObservableMask mask) const {
         // Compute all observables, then select active ones
         std::vector<double> all_h;
         std::vector<bool> active;
-        computeAll(x, platform, mask, all_h, active);
+        computeAll<MotionModel>(x, platform, mask, all_h, active);
 
         arma::uword dim = 0;
         for (bool a : active) if (a) ++dim;
@@ -68,12 +68,12 @@ struct VariableMeasurement {
         return result;
     }
 
-    template <typename Platform>
+    template <typename MotionModel, typename Platform>
     arma::mat H(const arma::vec& x, const Platform& platform, ObservableMask mask) const {
         // Compute all Jacobian rows, then select active ones
         std::vector<arma::rowvec> all_H;
         std::vector<bool> active;
-        computeAllJacobian(x, platform, mask, all_H, active);
+        computeAllJacobian<MotionModel>(x, platform, mask, all_H, active);
 
         arma::uword dim = 0;
         for (bool a : active) if (a) ++dim;
@@ -85,7 +85,7 @@ struct VariableMeasurement {
         return result;
     }
 
-    template <typename Platform>
+    template <typename MotionModel, typename Platform>
     arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
         return arma::zeros(kMeasDim, 3);  // placeholder
     }
@@ -101,7 +101,7 @@ struct VariableMeasurement {
     }
 
 private:
-    template <typename Platform>
+    template <typename MotionModel, typename Platform>
     void computeAll(const arma::vec& x, const Platform& platform, ObservableMask mask,
                     std::vector<double>& values, std::vector<bool>& active) const {
         values.clear();
@@ -117,7 +117,7 @@ private:
         active.push_back(mask & Rr);
     }
 
-    template <typename Platform>
+    template <typename MotionModel, typename Platform>
     void computeAllJacobian(const arma::vec& x, const Platform& platform, ObservableMask mask,
                             std::vector<arma::rowvec>& rows, std::vector<bool>& active) const {
         rows.clear();

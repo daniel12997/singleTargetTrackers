@@ -1,6 +1,20 @@
 #include <stt/models/measurement/cartesian_position.hpp>
 #include <stt/models/measurement/measurement_primitives.hpp>
+#include <stt/models/measurement/azimuth.hpp>
+#include <stt/models/measurement/elevation.hpp>
+#include <stt/models/measurement/range.hpp>
+#include <stt/models/measurement/range_rate.hpp>
+#include <stt/models/measurement/azimuth_elevation.hpp>
+#include <stt/models/measurement/azimuth_range.hpp>
+#include <stt/models/measurement/azimuth_range_rate.hpp>
+#include <stt/models/measurement/elevation_range.hpp>
+#include <stt/models/measurement/elevation_range_rate.hpp>
+#include <stt/models/measurement/range_range_rate.hpp>
 #include <stt/models/measurement/azimuth_elevation_range.hpp>
+#include <stt/models/measurement/azimuth_elevation_range_rate.hpp>
+#include <stt/models/measurement/azimuth_range_range_rate.hpp>
+#include <stt/models/measurement/elevation_range_range_rate.hpp>
+#include <stt/models/measurement/azimuth_elevation_range_range_rate.hpp>
 #include <stt/models/measurement/variable_measurement.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/platform/truth_platform.hpp>
@@ -158,51 +172,84 @@ TEST(MeasPrimitivesTest, RangeRateJacobianNumerical) {
 
 TEST(VariableMeasurementTest, FullMaskMatchesFixed) {
     // VariableMeasurement with all observables active should match AzElRange
-    VariableMeasurement<NED, ConstantVelocity3D<>, ObsAz, ObsEl, ObsR> varMeas;
+    VariableMeasurement<NED, ObsAz, ObsEl, ObsR> varMeas;
     AzElRange<NED> fixedMeas;
 
     arma::vec x = {1000, 500, -200, 10, 20, 30};
     TruthPlatform platform({100, 50, 0});
 
-    arma::vec h_var = varMeas.h(x, platform, Az | El | R);
+    arma::vec h_var = varMeas.template h<ConstantVelocity3D<>>(x, platform, Az | El | R);
     arma::vec h_fixed = fixedMeas.template h<ConstantVelocity3D<>>(x, platform);
     EXPECT_NEAR(arma::norm(h_var - h_fixed), 0.0, 1e-12);
 
-    arma::mat H_var = varMeas.H(x, platform, Az | El | R);
+    arma::mat H_var = varMeas.template H<ConstantVelocity3D<>>(x, platform, Az | El | R);
     arma::mat H_fixed = fixedMeas.template H<ConstantVelocity3D<>>(x, platform);
     EXPECT_NEAR(arma::norm(H_var - H_fixed, "fro"), 0.0, 1e-12);
 }
 
 TEST(VariableMeasurementTest, SubsetSelection) {
-    VariableMeasurement<NED, ConstantVelocity3D<>, ObsAz, ObsEl, ObsR, ObsRr> varMeas;
+    VariableMeasurement<NED, ObsAz, ObsEl, ObsR, ObsRr> varMeas;
 
     arma::vec x = {1000, 500, -200, 10, 20, 30};
     TruthPlatform platform({100, 50, 0}, {5, -3, 1});
 
     // Az+El only (2D)
-    arma::vec h_azel = varMeas.h(x, platform, Az | El);
+    arma::vec h_azel = varMeas.template h<ConstantVelocity3D<>>(x, platform, Az | El);
     EXPECT_EQ(h_azel.n_rows, 2u);
 
-    arma::mat H_azel = varMeas.H(x, platform, Az | El);
+    arma::mat H_azel = varMeas.template H<ConstantVelocity3D<>>(x, platform, Az | El);
     EXPECT_EQ(H_azel.n_rows, 2u);
 
     // R only (1D)
-    arma::vec h_r = varMeas.h(x, platform, R);
+    arma::vec h_r = varMeas.template h<ConstantVelocity3D<>>(x, platform, R);
     EXPECT_EQ(h_r.n_rows, 1u);
 }
 
 TEST(VariableMeasurementTest, ObservableOrdering) {
     // Elements follow canonical order Az, El, R, Rr (spec:L703)
-    VariableMeasurement<NED, ConstantVelocity3D<>, ObsAz, ObsEl, ObsR, ObsRr> varMeas;
+    VariableMeasurement<NED, ObsAz, ObsEl, ObsR, ObsRr> varMeas;
     arma::vec x = {1000, 500, -200, 10, 20, 30};
     TruthPlatform platform({100, 50, 0}, {5, -3, 1});
 
-    arma::vec h_full = varMeas.h(x, platform, Az | El | R | Rr);
-    arma::vec h_skip_el = varMeas.h(x, platform, Az | R | Rr);
+    arma::vec h_full = varMeas.template h<ConstantVelocity3D<>>(x, platform, Az | El | R | Rr);
+    arma::vec h_skip_el = varMeas.template h<ConstantVelocity3D<>>(x, platform, Az | R | Rr);
 
     // Az|R|Rr should be [az, r, rr] (3D, skipping El)
     EXPECT_EQ(h_skip_el.n_rows, 3u);
     EXPECT_NEAR(h_skip_el(0), h_full(0), 1e-12);  // az
     EXPECT_NEAR(h_skip_el(1), h_full(2), 1e-12);  // r
     EXPECT_NEAR(h_skip_el(2), h_full(3), 1e-12);  // rr
+}
+
+// AllJacobians: verify analytic Jacobian matches numerical differentiation for all 15 models
+
+template <typename MeasModel>
+void verifyJacobian() {
+    MeasModel meas;
+    arma::vec x = {1000, 500, -200, 10, 20, 30};
+    TruthPlatform platform({100, 50, 0}, {5, -3, 1});
+    arma::mat Hanalytic = meas.template H<ConstantVelocity3D<>>(x, platform);
+    auto f = [&](const arma::vec& xs) -> arma::vec {
+        return meas.template h<ConstantVelocity3D<>>(xs, platform);
+    };
+    arma::mat Hnum = numJac(f, x);
+    EXPECT_NEAR(arma::norm(Hanalytic - Hnum, "fro"), 0.0, 1e-3);
+}
+
+TEST(MeasModelsTest, AllJacobians) {
+    verifyJacobian<Azimuth<NED>>();
+    verifyJacobian<Elevation<NED>>();
+    verifyJacobian<Range<NED>>();
+    verifyJacobian<RangeRate<NED>>();
+    verifyJacobian<AzEl<NED>>();
+    verifyJacobian<AzRange<NED>>();
+    verifyJacobian<AzRangeRate<NED>>();
+    verifyJacobian<ElRange<NED>>();
+    verifyJacobian<ElRangeRate<NED>>();
+    verifyJacobian<RangeRangeRate<NED>>();
+    verifyJacobian<AzElRange<NED>>();
+    verifyJacobian<AzElRangeRate<NED>>();
+    verifyJacobian<AzRangeRangeRate<NED>>();
+    verifyJacobian<ElRangeRangeRate<NED>>();
+    verifyJacobian<AzElRangeRangeRate<NED>>();
 }

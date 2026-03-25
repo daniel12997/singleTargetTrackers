@@ -76,12 +76,14 @@ private:
             S_i = H_i * P_pred * H_i.t() + R;
             K_i = arma::solve(S_i, H_i * P_pred).t();  // spec:L807 — use solve, not inv
 
+            // Cache h(x_i) to avoid redundant evaluations
+            arma::vec h_i = Base::measModel_.template h<MotionModel>(x_i, platform);
+
             // Innovation with angle wrapping, including re-linearization offset (spec:L250)
-            arma::vec innov = z - Base::measModel_.template h<MotionModel>(x_i, platform);
+            arma::vec innov = z - h_i;
             for (size_t j = 0; j < isAngle.size(); ++j) {
                 if (isAngle[j]) {
-                    innov(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(
-                        Base::measModel_.template h<MotionModel>(x_i, platform)(j));
+                    innov(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(h_i(j));
                 }
             }
             arma::vec x_next = x_pred + K_i * (innov - H_i * (x_pred - x_i));
@@ -95,12 +97,13 @@ private:
 
         Base::x_ = x_i;
 
-        // Store innovation from final iteration
-        Base::innovation_ = z - Base::measModel_.template h<MotionModel>(x_i, platform);
+        // Store innovation from final iteration (cache h to avoid redundant call)
+        arma::vec h_final = Base::measModel_.template h<MotionModel>(x_i, platform);
+        Base::innovation_ = z - h_final;
         for (size_t j = 0; j < isAngle.size(); ++j) {
             if (isAngle[j]) {
                 Base::innovation_(j) = AngleWrap<double>(z(j)) -
-                    AngleWrap<double>(Base::measModel_.template h<MotionModel>(x_i, platform)(j));
+                    AngleWrap<double>(h_final(j));
             }
         }
         Base::S_ = S_i;

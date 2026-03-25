@@ -197,17 +197,9 @@ inline arma::rowvec rangeRateJacobian(const arma::vec& x, const Platform& platfo
         H(posIdx[i]) = (dv(i) - rr * los(i)) / r;
     }
 
-    // d(rr)/d(vel) = los  (for Cartesian velocity models)
-    if (state_traits<MotionModel>::kIsCartesianVelocity) {
-        // Velocity indices are posIdx + 3 for CV (6-state), posIdx + 3 for CA (9-state)
-        arma::mat velJac = state_traits<MotionModel>::velocityJacobian(x);
-        // d(rr)/d(state_vel_components) = los^T * velJac
-        H += (los.t() * velJac);
-    } else {
-        // For non-Cartesian velocity (CTRV), use chain rule through velocityJacobian
-        arma::mat velJac = state_traits<MotionModel>::velocityJacobian(x);
-        H += (los.t() * velJac);
-    }
+    // d(rr)/d(vel) via chain rule through velocityJacobian
+    arma::mat velJac = state_traits<MotionModel>::velocityJacobian(x);
+    H += (los.t() * velJac);
 
     return H;
 }

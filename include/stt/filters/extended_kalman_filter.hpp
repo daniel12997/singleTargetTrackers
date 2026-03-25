@@ -24,15 +24,6 @@ struct EKFParams : public MotionModel {
     double refLon = 0.0;
     double refAlt = 0.0;
     bool enableSmoothing = false;
-    // PDAF fields (used when wrapping with PDAF<>, spec:L161)
-    double detectionProbability = 0.9;
-    double clutterDensity = 1e-6;
-    double pdaGateThreshold = 9.21;
-    // OOSM fields (used when wrapping with OOSM<>, spec:L162)
-    double maxLag = 5.0;
-    int historyDepth = 50;
-    // AugmentedState fields (spec:L165)
-    arma::mat initialSensorCov;  // 3x3 for AugmentedState<3>, 6x6 for AugmentedState<6>
 };
 
 template <typename MotionModel, typename MeasurementModel,
