@@ -55,7 +55,7 @@ TEST(TransformsTest, EcefToNedJacobianNumerical) {
         return ecefToNed(x, refLat, refLon, refAlt, J);
     };
     arma::mat Jnum = numericalJacobian(f, ecefPoint);
-    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 5e-3);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
 }
 
 TEST(TransformsTest, NedToEcefJacobianNumerical) {
@@ -69,7 +69,7 @@ TEST(TransformsTest, NedToEcefJacobianNumerical) {
         return nedToEcef(x, refLat, refLon, refAlt, J);
     };
     arma::mat Jnum = numericalJacobian(f, nedPos);
-    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 5e-3);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
 }
 
 TEST(TransformsTest, NedToEnuAndBack) {
@@ -140,7 +140,7 @@ TEST(TransformsTest, LlaToEcefJacobianNumerical) {
         return llaToEcef(x, J);
     };
     arma::mat Jnum = numericalJacobian(f, lla);
-    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 2e-2);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-2);
 }
 
 TEST(TransformsTest, EcefToLlaJacobianNumerical) {
@@ -153,5 +153,5 @@ TEST(TransformsTest, EcefToLlaJacobianNumerical) {
         return ecefToLla(x, J);
     };
     arma::mat Jnum = numericalJacobian(f, ecef);
-    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 5e-2);
+    EXPECT_NEAR(arma::norm(Janalytic - Jnum, "fro"), 0.0, 1e-4);
 }

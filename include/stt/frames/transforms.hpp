@@ -118,37 +118,10 @@ inline arma::vec3 llaToEcef(const arma::vec3& lla) {
 inline arma::vec3 ecefToLla(const arma::vec3& ecef, arma::mat33& J) {
     arma::vec3 lla = bowringMethod(ecef);
 
-    // Jacobian d(lla)/d(ecef): computed via finite differences
-    const double eps = 1e-7;
-    arma::vec3 ecef_p, ecef_m;
-    arma::vec3 lla_p, lla_m;
-
-    // dlat/dx, dlon/dx, dalt/dx
-    ecef_p = ecef; ecef_m = ecef;
-    ecef_p(0) += eps; ecef_m(0) -= eps;
-    lla_p = bowringMethod(ecef_p);
-    lla_m = bowringMethod(ecef_m);
-    J(0, 0) = (lla_p(0) - lla_m(0)) / (2.0 * eps);
-    J(1, 0) = (lla_p(1) - lla_m(1)) / (2.0 * eps);
-    J(2, 0) = (lla_p(2) - lla_m(2)) / (2.0 * eps);
-
-    // dlat/dy, dlon/dy, dalt/dy
-    ecef_p = ecef; ecef_m = ecef;
-    ecef_p(1) += eps; ecef_m(1) -= eps;
-    lla_p = bowringMethod(ecef_p);
-    lla_m = bowringMethod(ecef_m);
-    J(0, 1) = (lla_p(0) - lla_m(0)) / (2.0 * eps);
-    J(1, 1) = (lla_p(1) - lla_m(1)) / (2.0 * eps);
-    J(2, 1) = (lla_p(2) - lla_m(2)) / (2.0 * eps);
-
-    // dlat/dz, dlon/dz, dalt/dz
-    ecef_p = ecef; ecef_m = ecef;
-    ecef_p(2) += eps; ecef_m(2) -= eps;
-    lla_p = bowringMethod(ecef_p);
-    lla_m = bowringMethod(ecef_m);
-    J(0, 2) = (lla_p(0) - lla_m(0)) / (2.0 * eps);
-    J(1, 2) = (lla_p(1) - lla_m(1)) / (2.0 * eps);
-    J(2, 2) = (lla_p(2) - lla_m(2)) / (2.0 * eps);
+    // Jacobian d(lla)/d(ecef): computed as inverse of d(ecef)/d(lla) from llaToEcef
+    arma::mat33 J_fwd;
+    llaToEcef(lla, J_fwd);
+    J = arma::inv(J_fwd);
 
     return lla;
 }
