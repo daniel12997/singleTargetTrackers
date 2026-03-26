@@ -10,6 +10,14 @@
 //   - LocallyOptimal: EKF-based proposal incorporating measurement
 //
 // Optional MCMC regularization after resampling to prevent sample impoverishment.
+//
+// References:
+//   Gordon, Salmond & Smith (1993) "Novel Approach to Nonlinear/Non-Gaussian Bayesian State Estimation" (spec:L1062)
+//   Arulampalam, Maskell, Gordon & Clapp (2002) "A Tutorial on Particle Filters" (spec:L1064)
+//   Kitagawa (1996) "Monte Carlo Filter and Smoother" (spec:L1066)
+//   Kong, Liu & Wong (1994) "Sequential Imputations and Bayesian Missing Data Problems" (spec:L1068)
+//   Gilks & Berzuini (2001) "Following a Moving Target" (spec:L1092)
+//   Doucet, Godsill & Andrieu (2000) "On Sequential Monte Carlo Sampling Methods" (spec:L1094)
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/filters/extended_kalman_filter.hpp>
@@ -31,10 +39,12 @@ enum class Proposal {
 // Parameters for Particle Filter
 template <typename MotionModel>
 struct PFParams : public MotionModel {
-    int numParticles = 500;
-    int resampleThreshold = 0;  // 0 means default to numParticles/2
+    arma::uword numParticles = 500;
+    arma::uword resampleThreshold = 0;  // 0 means default to numParticles/2
     Proposal proposal = Proposal::Bootstrap;
     bool regularize = false;  // MCMC regularization flag
+    bool enableSmoothing = false;
+    arma::mat initialSensorCov = arma::eye(3, 3) * 100.0;  // For AugmentedState (spec:L185)
 };
 
 template <typename MotionModel, typename MeasurementModel,
@@ -53,13 +63,14 @@ public:
                                  ? params.resampleThreshold
                                  : params.numParticles / 2),
           proposal_(params.proposal),
-          regularize_(params.regularize) {
+          regularize_(params.regularize),
+          initialSensorCov_(params.initialSensorCov) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
 
         // Initialize particles and weights
-        particles_ = arma::mat(kStateDim, static_cast<arma::uword>(numParticles_), arma::fill::zeros);
-        weights_ = arma::vec(static_cast<arma::uword>(numParticles_), arma::fill::ones) / static_cast<double>(numParticles_);
-        logWeights_ = arma::vec(static_cast<arma::uword>(numParticles_), arma::fill::ones) * std::log(1.0 / numParticles_);
+        particles_ = arma::mat(static_cast<arma::uword>(kStateDim), numParticles_, arma::fill::zeros);
+        weights_ = arma::vec(numParticles_, arma::fill::ones) / static_cast<double>(numParticles_);
+        logWeights_ = arma::vec(numParticles_, arma::fill::ones) * std::log(1.0 / static_cast<double>(numParticles_));
 
         // RNG for sampling
         rng_.seed(std::random_device{}());
@@ -72,8 +83,8 @@ public:
 
     // Direct particle and weight initialization
     void setParticles(const arma::mat& particles, const arma::vec& weights) {
-        if (particles.n_cols != static_cast<arma::uword>(numParticles_) ||
-            weights.n_rows != static_cast<arma::uword>(numParticles_)) {
+        if (particles.n_cols != numParticles_ ||
+            weights.n_rows != numParticles_) {
             throw std::invalid_argument("particles and weights dimensions must match numParticles");
         }
         particles_ = particles;
@@ -93,26 +104,28 @@ public:
     }
 
 private:
-    int numParticles_;
-    int resampleThreshold_;
+    arma::uword numParticles_;
+    arma::uword resampleThreshold_;
     Proposal proposal_;
     bool regularize_;
+    arma::mat initialSensorCov_;
 
     arma::mat particles_;      // Column vectors are particles
     arma::vec weights_;        // Normalized weights
     arma::vec logWeights_;     // Log weights for numerical stability
     std::mt19937 rng_;         // Random number generator
+    bool sensorInitialized_ = false;
 
     // Helper: setState for non-AugmentedState
     void setStateImpl(const arma::vec& x, const arma::mat& P, std::false_type) {
         // Draw particles from N(x, P)
         arma::mat L = arma::chol(P, "lower");
-        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+        for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec noise = arma::randn(kStateDim);
             particles_.col(i) = x + L * noise;
         }
-        weights_.fill(1.0 / numParticles_);
-        logWeights_.fill(std::log(1.0 / numParticles_));
+        weights_.fill(1.0 / static_cast<double>(numParticles_));
+        logWeights_.fill(std::log(1.0 / static_cast<double>(numParticles_)));
         Base::x_ = x;
         Base::P_ = P;
         Base::enforceSymmetry(Base::P_);
@@ -122,26 +135,28 @@ private:
     // Helper: setState for AugmentedState
     void setStateImpl(const arma::vec& x, const arma::mat& P, std::true_type) {
         const arma::uword augDim = PlatformPolicy::kAugDim;
-        const arma::uword targetDim = kStateDim;
+        const arma::uword targetDim = static_cast<arma::uword>(kStateDim);
         const arma::uword totalDim = targetDim + augDim;
+
+        // Resize particles_ to accommodate augmented state
+        particles_.set_size(totalDim, numParticles_);
 
         // Draw target particles from N(x, P)
         arma::mat L = arma::chol(P, "lower");
-        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
-            arma::vec noise = arma::randn(targetDim);
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec noise = arma::randn<arma::vec>(targetDim);
             arma::vec target_particle = x + L * noise;
             particles_.col(i) = arma::join_vert(target_particle, arma::zeros(augDim));
         }
 
-        weights_.fill(1.0 / numParticles_);
-        logWeights_.fill(std::log(1.0 / numParticles_));
+        weights_.fill(1.0 / static_cast<double>(numParticles_));
+        logWeights_.fill(std::log(1.0 / static_cast<double>(numParticles_)));
 
         // Augmented state
         Base::x_ = arma::join_vert(x, arma::zeros(augDim));
         Base::P_ = arma::zeros(totalDim, totalDim);
         Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) = P;
-        Base::P_.submat(targetDim, targetDim, totalDim - 1, totalDim - 1) =
-            arma::eye(augDim, augDim) * 100.0;
+        Base::P_.submat(targetDim, targetDim, totalDim - 1, totalDim - 1) = initialSensorCov_;
 
         Base::enforceSymmetry(Base::P_);
         Base::initialized_ = true;
@@ -152,7 +167,7 @@ private:
         // For now, use standard weighted mean. Circular averaging would require
         // knowing which state dimensions are angles, which varies by motion model.
         // This is a simplification for the basic particle filter.
-        arma::vec mean = arma::zeros(kStateDim);
+        arma::vec mean = arma::zeros(static_cast<arma::uword>(kStateDim));
         for (arma::uword i = 0; i < static_cast<arma::uword>(kStateDim); ++i) {
             mean(i) = arma::dot(weights_, particles_.row(i).t());
         }
@@ -162,9 +177,9 @@ private:
     // Compute weighted sample covariance (spec:L232)
     arma::mat computeWeightedCovariance() const {
         arma::vec mean = computeWeightedMean();
-        arma::mat cov = arma::zeros(kStateDim, kStateDim);
+        arma::mat cov = arma::zeros(static_cast<arma::uword>(kStateDim), static_cast<arma::uword>(kStateDim));
 
-        for (arma::uword j = 0; j < static_cast<arma::uword>(numParticles_); ++j) {
+        for (arma::uword j = 0; j < numParticles_; ++j) {
             arma::vec diff = particles_.col(j) - mean;
             cov += weights_(j) * diff * diff.t();
         }
@@ -181,29 +196,31 @@ private:
         std::vector<double> cdf_weights;
         cdf_weights.reserve(static_cast<size_t>(numParticles_));
         cdf_weights.push_back(weights_(0));
-        for (int i = 1; i < numParticles_; ++i) {
-            cdf_weights.push_back(cdf_weights.back() + weights_(static_cast<arma::uword>(i)));
+        for (arma::uword i = 1; i < numParticles_; ++i) {
+            cdf_weights.push_back(cdf_weights.back() + weights_(i));
         }
 
         // Systematic resampling
         std::uniform_real_distribution<double> unif(0.0, 1.0);
-        double u = unif(rng_) / numParticles_;
-        for (int i = 0; i < numParticles_; ++i) {
-            double target = u + i / static_cast<double>(numParticles_);
-            while (idx < numParticles_ && cdf_weights[static_cast<size_t>(idx)] < target) {
+        double u = unif(rng_) / static_cast<double>(numParticles_);
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            double target = u + static_cast<double>(i) / static_cast<double>(numParticles_);
+            while (idx < static_cast<int>(numParticles_) && cdf_weights[static_cast<size_t>(idx)] < target) {
                 ++idx;
             }
-            indices.push_back(std::min(idx, numParticles_ - 1));
+            indices.push_back(std::min(idx, static_cast<int>(numParticles_) - 1));
         }
 
         // Copy resampled particles
-        arma::mat resampled(kStateDim, static_cast<arma::uword>(numParticles_));
-        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+        arma::mat resampled(static_cast<arma::uword>(kStateDim), numParticles_);
+        for (arma::uword i = 0; i < numParticles_; ++i) {
             resampled.col(i) = particles_.col(static_cast<arma::uword>(indices[i]));
         }
         particles_ = resampled;
-        weights_.fill(1.0 / numParticles_);
-        logWeights_.fill(std::log(1.0 / numParticles_));
+        weights_.fill(1.0 / static_cast<double>(numParticles_));
+        logWeights_.fill(std::log(1.0 / static_cast<double>(numParticles_)));
+        // Update Base::x_ to reflect the new weighted mean after resampling
+        Base::x_ = computeWeightedMean();
     }
 
     // Helper: log-likelihood of observation z given particle x under Gaussian N(h(x), R)
@@ -235,12 +252,12 @@ private:
 
         // Compute bandwidth via Silverman's rule
         arma::mat cov = computeWeightedCovariance();
-        double h = std::pow(4.0 / (kStateDim + 2) / numParticles_, 1.0 / (kStateDim + 4.0));
+        double h = std::pow(4.0 / (static_cast<double>(kStateDim) + 2.0) / static_cast<double>(numParticles_), 1.0 / (static_cast<double>(kStateDim) + 4.0));
         arma::mat L;
         bool ok = arma::chol(L, h * h * cov, "lower");
         if (!ok) return;  // Skip jitter if covariance is degenerate
 
-        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+        for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec x_prop = particles_.col(i) + L * arma::randn(kStateDim);
 
             // Metropolis-Hastings acceptance step
@@ -262,9 +279,9 @@ private:
         arma::chol(L_Q, Q, "lower");
 
         const arma::uword n = static_cast<arma::uword>(kStateDim);
-        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+        for (arma::uword i = 0; i < numParticles_; ++i) {
             particles_.col(i) = Base::motionModel_.f(particles_.col(i), dt)
-                                 + L_Q * arma::randn(n);
+                                 + L_Q * arma::randn<arma::vec>(n);
         }
 
         // Update state estimate
@@ -276,6 +293,13 @@ private:
     template <typename Platform>
     void updateImpl(const arma::vec& z, const arma::mat& R,
                   const Platform& platform) {
+        updateImpl_AugmentedState(z, R, platform, is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Standard update (non-AugmentedState)
+    template <typename Platform>
+    void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
+                                   const Platform& platform, std::false_type) {
         auto isAngle = Base::measModel_.isAngularComponent();
 
         if (proposal_ == Proposal::LocallyOptimal) {
@@ -290,7 +314,7 @@ private:
             // Store pre-proposal log-weights for IS correction
             arma::vec logW_prior = logWeights_;
 
-            for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+            for (arma::uword i = 0; i < numParticles_; ++i) {
                 arma::vec xi = particles_.col(i);
 
                 // EKF linearization at this particle
@@ -329,18 +353,15 @@ private:
                 // For the locally optimal proposal the weight reduces to:
                 //   w_i ∝ N(z; H_i * x_i_prior, S_i)
                 // (the predictive likelihood of the observation given the prior particle).
-                arma::vec innov_pred = z - z_pred_i;
-                for (size_t d = 0; d < isAngle.size(); ++d) {
-                    if (isAngle[d]) {
-                        innov_pred(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred_i(d));
-                    }
-                }
-                double log_w_i = -0.5 * arma::dot(innov_pred, arma::solve(S_i, innov_pred));
+                // Approximation: P_prior is the cloud covariance shared by all particles.
+                // The true locally-optimal proposal requires per-particle prior covariance,
+                // but computing individual covariances is impractical in a PF.
+                double log_w_i = -0.5 * arma::dot(innov_i, arma::solve(S_i, innov_i));
                 logWeights_(i) = logW_prior(i) + log_w_i;
             }
         } else {
             // Bootstrap: weight update by likelihood only (prior as proposal)
-            for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+            for (arma::uword i = 0; i < numParticles_; ++i) {
                 arma::vec z_pred = Base::measModel_.template h<MotionModel>(
                     particles_.col(i), platform);
                 arma::vec innov = z - z_pred;
@@ -367,7 +388,7 @@ private:
 
         // Check ESS and resample if needed
         double ess = getESS();
-        if (ess < resampleThreshold_) {
+        if (ess < static_cast<double>(resampleThreshold_)) {
             systematicResample();
             if (regularize_) {
                 auto logLik = [&](const arma::vec& x) -> double {
@@ -380,6 +401,113 @@ private:
         // Update state estimate
         Base::x_ = computeWeightedMean();
         Base::P_ = computeWeightedCovariance();
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Augmented update
+    template <typename Platform>
+    void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
+                                   const Platform& platform, std::true_type) {
+        const int targetDim = kStateDim;
+        const int augDim = PlatformPolicy::kAugDim;
+
+        // On first update, initialize sensor state with platform position (spec:L185)
+        if (!sensorInitialized_) {
+            const arma::uword sensorStart = static_cast<arma::uword>(targetDim);
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                particles_.submat(sensorStart, i, sensorStart + 2, i) = platform.position;
+            }
+            sensorInitialized_ = true;
+        }
+
+        auto isAngle = Base::measModel_.isAngularComponent();
+
+        if (proposal_ == Proposal::LocallyOptimal) {
+            // EKF-based proposal for AugmentedState
+            arma::mat P_prior = computeWeightedCovariance();
+            const arma::uword targetDim_uw = static_cast<arma::uword>(targetDim);
+            arma::mat I_n = arma::eye(targetDim_uw, targetDim_uw);
+            arma::vec logW_prior = logWeights_;
+
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                arma::vec x_target = particles_.submat(0, i, targetDim_uw - 1, i);
+
+                arma::mat H_i = Base::measModel_.template H<MotionModel>(x_target, platform);
+                arma::mat P_prior_target = P_prior.submat(0, 0, targetDim_uw - 1, targetDim_uw - 1);
+                arma::mat S_i = H_i * P_prior_target * H_i.t() + R;
+                arma::mat K_i = arma::solve(S_i, H_i * P_prior_target).t();
+                arma::mat P_prop = (I_n - K_i * H_i) * P_prior_target;
+
+                arma::vec z_pred_i = Base::measModel_.template h<MotionModel>(x_target, platform);
+                arma::vec innov_i = z - z_pred_i;
+                for (size_t d = 0; d < isAngle.size(); ++d) {
+                    if (isAngle[d]) {
+                        innov_i(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred_i(d));
+                    }
+                }
+                arma::vec x_prop_mean = x_target + K_i * innov_i;
+
+                P_prop = 0.5 * (P_prop + P_prop.t());
+                arma::mat L_prop;
+                bool chol_ok = arma::chol(L_prop, P_prop, "lower");
+                if (!chol_ok) {
+                    particles_.submat(0, i, targetDim_uw - 1, i) = x_prop_mean;
+                } else {
+                    particles_.submat(0, i, targetDim_uw - 1, i) = x_prop_mean + L_prop * arma::randn<arma::vec>(targetDim_uw);
+                }
+
+                double log_w_i = -0.5 * arma::dot(innov_i, arma::solve(S_i, innov_i));
+                logWeights_(i) = logW_prior(i) + log_w_i;
+            }
+        } else {
+            // Bootstrap for AugmentedState
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                arma::uword targetDim_uw = static_cast<arma::uword>(targetDim);
+                arma::vec x_target = particles_.submat(0, i, targetDim_uw - 1, i);
+                arma::vec z_pred = Base::measModel_.template h<MotionModel>(x_target, platform);
+                arma::vec innov = z - z_pred;
+
+                for (size_t d = 0; d < isAngle.size(); ++d) {
+                    if (isAngle[d]) {
+                        innov(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred(d));
+                    }
+                }
+
+                arma::vec r_inv_innov = arma::solve(R, innov);
+                double log_likelihood = -0.5 * arma::dot(innov, r_inv_innov);
+                logWeights_(i) += log_likelihood;
+            }
+        }
+
+        // Normalize weights
+        double max_log_w = arma::max(logWeights_);
+        arma::vec exp_logweights = arma::exp(logWeights_ - max_log_w);
+        weights_ = exp_logweights / arma::sum(exp_logweights);
+        logWeights_ = arma::log(weights_);
+
+        // Check ESS and resample if needed
+        double ess = getESS();
+        if (ess < static_cast<double>(resampleThreshold_)) {
+            systematicResample();
+            if (regularize_) {
+                auto logLik = [&](const arma::vec& x) -> double {
+                    return logLikelihood(z, x, R, platform);
+                };
+                mcmcRegularization(logLik);
+            }
+        }
+
+        // Update state estimate (only target part)
+        arma::uword targetDim_uw = static_cast<arma::uword>(targetDim);
+        arma::vec target_mean = particles_.submat(0, 0, targetDim_uw - 1, numParticles_ - 1) * weights_;
+        arma::vec sensor_state = Base::x_.subvec(static_cast<arma::uword>(targetDim), Base::x_.n_rows - 1);
+        Base::x_ = arma::join_vert(target_mean, sensor_state);
+
+        // Update covariance for target part
+        arma::mat target_particles = particles_.submat(0, 0, targetDim_uw - 1, numParticles_ - 1);
+        arma::mat centered = target_particles.each_col() - target_mean;
+        arma::mat P_target = centered * arma::diagmat(weights_) * centered.t();
+        Base::P_.submat(0, 0, targetDim_uw - 1, targetDim_uw - 1) = P_target;
         Base::enforceSymmetry(Base::P_);
     }
 };
