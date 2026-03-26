@@ -296,9 +296,18 @@ private:
         }
         Base::P_ = computeWeightedCovariance();
 
-        // Store innovation info for innovation_/S_ in base
-        Base::innovation_ = z - h_x;
-        Base::S_ = H * P_bar * H.t() + R;
+        // Recompute innovation from post-flow state estimate (spec:L300)
+        arma::vec z_pred_final = Base::measModel_.template h<MotionModel>(Base::x_, platform);
+        Base::innovation_ = z - z_pred_final;
+        auto isAngle = Base::measModel_.isAngularComponent();
+        for (size_t d = 0; d < isAngle.size(); ++d) {
+            if (isAngle[d]) {
+                double diff = Base::innovation_(static_cast<arma::uword>(d));
+                Base::innovation_(static_cast<arma::uword>(d)) = diff - 2.0 * M_PI * std::floor((diff + M_PI) / (2.0 * M_PI));
+            }
+        }
+        arma::mat H_final = Base::measModel_.template H<MotionModel>(Base::x_, platform);
+        Base::S_ = H_final * Base::P_ * H_final.t() + R;
     }
 
     // Apply exact Daum-Huang flow (deterministic)

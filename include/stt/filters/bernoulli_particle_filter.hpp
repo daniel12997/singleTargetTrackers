@@ -447,7 +447,10 @@ private:
             }
             for (arma::uword i = 0; i < numParticles_; ++i) {
                 arma::vec noise = L_cov * arma::randn(augDim);
-                particles_.submat(sensorStart, i, sensorStart + augDim - 1, i) = platform.position + noise;
+                arma::vec sensor_init(static_cast<arma::uword>(augDim), arma::fill::zeros);
+                sensor_init.subvec(0, 2) = platform.position;  // position portion
+                // velocity portion stays zero for AugmentedState<6>
+                particles_.submat(sensorStart, i, sensorStart + augDim - 1, i) = sensor_init + noise;
             }
             sensorInitialized_ = true;
         }
