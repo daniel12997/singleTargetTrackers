@@ -293,9 +293,8 @@ struct state_traits<IMM<Models...>> {
         return IMM<Models...>::kCommonStateDim;
     }
 
-    // For compile-time uses (e.g., in array bounds), we default to 9
-    // This should be specialized for each specific IMM combination
-    enum { kStateDim = 9 };
+    // kStateDim equals the common (maximum) state dimension across all sub-models
+    enum { kStateDim = IMM<Models...>::kCommonStateDim };
     enum { kIsCartesianVelocity = 1 };  // true
     enum { kIsAngleSpace = 0 };  // false
 

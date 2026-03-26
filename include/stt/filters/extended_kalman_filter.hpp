@@ -101,17 +101,28 @@ private:
         predictImpl_AugmentedState(dt, platform, is_augmented_state<PlatformPolicy>{});
     }
 
-    // Standard predict (non-AugmentedState)
+    // Standard predict (non-AugmentedState): dispatch on kIsAngleSpace
     template <typename Platform>
-    void predictImpl_AugmentedState(double dt, const Platform& /*platform*/, std::false_type) {
-        // For AngleSpaceState models, the platform is needed in the predict step
-        // (spec:L96). The motion model's f() and F() must receive the platform.
-        // For Cartesian-state models, the platform is ignored by f()/F().
-        // The motion model interface must support f(x, dt, platform) for
-        // AngleSpaceState variants. This is handled in Stage 7 (AngleSpaceState).
+    void predictImpl_AugmentedState(double dt, const Platform& platform, std::false_type) {
+        predictImpl_AngleSpace(dt, platform,
+            std::integral_constant<bool, state_traits<MotionModel>::kIsAngleSpace>{});
+    }
+
+    // AngleSpaceState predict: pass platform to 3-argument overloads (spec:L96)
+    template <typename Platform>
+    void predictImpl_AngleSpace(double dt, const Platform& platform, std::true_type) {
+        arma::mat Fmat = Base::motionModel_.F(Base::x_, dt, platform);
+        arma::mat Qmat = Base::motionModel_.Q(dt);
+        Base::x_ = Base::motionModel_.f(Base::x_, dt, platform);
+        Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Cartesian-state predict: platform not needed for predict
+    template <typename Platform>
+    void predictImpl_AngleSpace(double dt, const Platform& /*platform*/, std::false_type) {
         arma::mat Fmat = Base::motionModel_.F(Base::x_, dt);
         arma::mat Qmat = Base::motionModel_.Q(dt);
-
         Base::x_ = Base::motionModel_.f(Base::x_, dt);
         Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
         Base::enforceSymmetry(Base::P_);
