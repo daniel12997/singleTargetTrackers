@@ -92,12 +92,21 @@ private:
         predictImpl_IMM(dt, platform, typename is_imm<MotionModel>::type{});
     }
 
-    // IMM predict: interact → predictSubModels → combine (spec:L613-615)
+    // IMM predict: interact → predictSubModels (spec:L613-615)
+    // combine() is NOT called here; it runs only after update() (spec:L623)
     template <typename Platform>
     void predictImpl_IMM(double dt, const Platform& /*platform*/, std::true_type) {
         Base::motionModel_.interact(Base::x_, Base::P_);
         Base::motionModel_.predictSubModels(dt);
-        Base::motionModel_.combine(Base::x_, Base::P_);
+        // Probability-weighted mean (not full combine — no spread-of-means)
+        const arma::uword nModels = static_cast<arma::uword>(
+            std::remove_reference<decltype(Base::motionModel_)>::type::kNumModels);
+        Base::x_.zeros();
+        Base::P_.zeros();
+        for (arma::uword j = 0; j < nModels; ++j) {
+            Base::x_ += Base::motionModel_.modelProbs(j) * Base::motionModel_.subModelStates[j];
+            Base::P_ += Base::motionModel_.modelProbs(j) * Base::motionModel_.subModelCovs[j];
+        }
         Base::enforceSymmetry(Base::P_);
     }
 

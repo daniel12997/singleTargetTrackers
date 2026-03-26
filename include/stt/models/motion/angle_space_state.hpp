@@ -602,6 +602,7 @@ struct ConstantVelocity3D<AngleSpaceState> {
     mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(6);
+    mutable bool platform_cached_ = false;
 
     template <typename Platform>
     arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
@@ -627,14 +628,19 @@ struct ConstantVelocity3D<AngleSpaceState> {
         platform_pos_cached = platform_pos_tdt;
         platform_vel_cached = platform.velocity;
         last_cartesian_state_ = x_cart_pred;
+        platform_cached_ = true;
 
         return x_sph_pred;
     }
 
-    // For Cartesian-state models, ignore platform (overload for compatibility)
-    arma::vec f(const arma::vec& /*x*/, double /*dt*/) const {
-        throw std::runtime_error(
-            "AngleSpaceState::f() requires platform. Use f(x, dt, platform).");
+    // 2-arg f: uses cached platform from last f(x,dt,platform) call (spec:L96)
+    // Throws if predict(dt) is called before any update() (no cached platform yet).
+    arma::vec f(const arma::vec& x, double dt) const {
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        return f_impl(x, dt);
     }
 
     template <typename Platform>
@@ -668,11 +674,14 @@ struct ConstantVelocity3D<AngleSpaceState> {
         return J_c2s * F_cart * J_s2c;
     }
 
+    // 2-arg F: uses cached platform from last f(x,dt,platform) call (spec:L96)
+    // Throws if predict(dt) is called before any update() (no cached platform yet).
     arma::mat F(const arma::vec& x, double dt) const {
-        (void)x;
-        (void)dt;
-        throw std::runtime_error(
-            "AngleSpaceState::F() requires platform. Use F(x, dt, platform).");
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        return F_impl(x, dt);
     }
 
     void cacheState(const arma::vec& x) {
@@ -692,7 +701,47 @@ struct ConstantVelocity3D<AngleSpaceState> {
         return J_c2s * Q_cart * J_c2s.t();
     }
 
+    // Cache platform from update() call so predict(dt) can use it (spec:L96)
+    template <typename Platform>
+    void cachePlatform(const Platform& platform) const {
+        platform_pos_cached = platform.position;
+        platform_vel_cached = platform.velocity;
+        platform_cached_ = true;
+    }
+
 private:
+    // f_impl: uses cached platform position/velocity (called from 2-arg f())
+    arma::vec f_impl(const arma::vec& x, double dt) const {
+        arma::vec6 x_cart = angle_space::sphericalToCartesian6(x, platform_pos_cached);
+        arma::vec6 x_cart_pred = x_cart;
+        x_cart_pred(0) += x_cart(3) * dt;
+        x_cart_pred(1) += x_cart(4) * dt;
+        x_cart_pred(2) += x_cart(5) * dt;
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        arma::vec6 x_sph_pred = angle_space::cartesianToSpherical6(x_cart_pred,
+                                                                    platform_pos_tdt,
+                                                                    platform_vel_cached);
+        platform_pos_cached = platform_pos_tdt;
+        last_cartesian_state_ = x_cart_pred;
+        return x_sph_pred;
+    }
+
+    // F_impl: uses cached platform position/velocity (called from 2-arg F())
+    arma::mat F_impl(const arma::vec& x, double dt) const {
+        arma::vec6 x_cart = angle_space::sphericalToCartesian6(x, platform_pos_cached);
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        ConstantVelocity3D<> base_model;
+        base_model.q = q;
+        arma::vec6 x_cart_pred = base_model.f(x_cart, dt);
+        arma::mat F_cart = arma::eye(6, 6);
+        F_cart(0, 3) = dt;
+        F_cart(1, 4) = dt;
+        F_cart(2, 5) = dt;
+        arma::mat J_s2c = computeSphericalToCartesianJacobian6(x, platform_pos_cached);
+        arma::mat J_c2s = computeCartesianToSphericalJacobian6(x_cart_pred, platform_pos_tdt);
+        return J_c2s * F_cart * J_s2c;
+    }
+
     // Jacobian of spherical-to-Cartesian 6-state conversion
     static arma::mat computeSphericalToCartesianJacobian6(const arma::vec& x_sph,
                                                           const arma::vec3& /*sensor_pos*/) {
@@ -800,6 +849,7 @@ struct ConstantAcceleration3D<AngleSpaceState> {
     mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(9);
+    mutable bool platform_cached_ = false;
 
     template <typename Platform>
     arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
@@ -831,13 +881,18 @@ struct ConstantAcceleration3D<AngleSpaceState> {
         platform_pos_cached = platform_pos_tdt;
         platform_vel_cached = platform.velocity;
         last_cartesian_state_ = x_cart_pred;
+        platform_cached_ = true;
 
         return x_sph_pred;
     }
 
-    arma::vec f(const arma::vec& /*x*/, double /*dt*/) const {
-        throw std::runtime_error(
-            "AngleSpaceState::f() requires platform. Use f(x, dt, platform).");
+    // 2-arg f: uses cached platform from last f(x,dt,platform) call (spec:L96)
+    arma::vec f(const arma::vec& x, double dt) const {
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        return f_impl(x, dt);
     }
 
     template <typename Platform>
@@ -870,11 +925,13 @@ struct ConstantAcceleration3D<AngleSpaceState> {
         return J_c2s * F_cart * J_s2c;
     }
 
+    // 2-arg F: uses cached platform from last f(x,dt,platform) call (spec:L96)
     arma::mat F(const arma::vec& x, double dt) const {
-        (void)x;
-        (void)dt;
-        throw std::runtime_error(
-            "AngleSpaceState::F() requires platform. Use F(x, dt, platform).");
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        return F_impl(x, dt);
     }
 
     void cacheState(const arma::vec& x) {
@@ -894,7 +951,58 @@ struct ConstantAcceleration3D<AngleSpaceState> {
         return J_c2s * Q_cart * J_c2s.t();
     }
 
+    // Cache platform from update() call so predict(dt) can use it (spec:L96)
+    template <typename Platform>
+    void cachePlatform(const Platform& platform) const {
+        platform_pos_cached = platform.position;
+        platform_vel_cached = platform.velocity;
+        platform_cached_ = true;
+    }
+
 private:
+    // f_impl: uses cached platform position/velocity (called from 2-arg f())
+    arma::vec f_impl(const arma::vec& x, double dt) const {
+        arma::vec9 x_cart = angle_space::sphericalToCartesian9(x, platform_pos_cached);
+        const double dt2 = dt * dt;
+        arma::vec9 x_cart_pred = x_cart;
+        x_cart_pred(0) += x_cart(3) * dt + 0.5 * x_cart(6) * dt2;
+        x_cart_pred(1) += x_cart(4) * dt + 0.5 * x_cart(7) * dt2;
+        x_cart_pred(2) += x_cart(5) * dt + 0.5 * x_cart(8) * dt2;
+        x_cart_pred(3) += x_cart(6) * dt;
+        x_cart_pred(4) += x_cart(7) * dt;
+        x_cart_pred(5) += x_cart(8) * dt;
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        arma::vec9 x_sph_pred = angle_space::cartesianToSpherical9(x_cart_pred,
+                                                                    platform_pos_tdt,
+                                                                    platform_vel_cached);
+        platform_pos_cached = platform_pos_tdt;
+        last_cartesian_state_ = x_cart_pred;
+        return x_sph_pred;
+    }
+
+    // F_impl: uses cached platform position/velocity (called from 2-arg F())
+    arma::mat F_impl(const arma::vec& x, double dt) const {
+        arma::vec9 x_cart = angle_space::sphericalToCartesian9(x, platform_pos_cached);
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        const double dt2 = dt * dt;
+        arma::vec9 x_cart_pred = x_cart;
+        x_cart_pred(0) += x_cart(3) * dt + 0.5 * x_cart(6) * dt2;
+        x_cart_pred(1) += x_cart(4) * dt + 0.5 * x_cart(7) * dt2;
+        x_cart_pred(2) += x_cart(5) * dt + 0.5 * x_cart(8) * dt2;
+        x_cart_pred(3) += x_cart(6) * dt;
+        x_cart_pred(4) += x_cart(7) * dt;
+        x_cart_pred(5) += x_cart(8) * dt;
+        arma::mat F_cart = arma::eye(9, 9);
+        for (arma::uword i = 0; i < 3; ++i) {
+            F_cart(i, i + 3) = dt;
+            F_cart(i, i + 6) = 0.5 * dt2;
+            F_cart(i + 3, i + 6) = dt;
+        }
+        arma::mat J_s2c = computeSphericalToCartesianJacobian9(x, platform_pos_cached);
+        arma::mat J_c2s = computeCartesianToSphericalJacobian9(x_cart_pred, platform_pos_tdt);
+        return J_c2s * F_cart * J_s2c;
+    }
+
     // Jacobian of spherical-to-Cartesian 9-state conversion.
     // Extends the 6-state Jacobian: the top-left 6x6 block is the position/velocity
     // Jacobian, and the bottom-right 3x3 block handles acceleration.
@@ -1043,6 +1151,7 @@ struct SingerAcceleration3D<AngleSpaceState> {
     mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(9);
+    mutable bool platform_cached_ = false;
 
     template <typename Platform>
     arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
@@ -1067,13 +1176,29 @@ struct SingerAcceleration3D<AngleSpaceState> {
         platform_pos_cached = platform_pos_tdt;
         platform_vel_cached = platform.velocity;
         last_cartesian_state_ = x_cart_pred;
+        platform_cached_ = true;
 
         return x_sph_pred;
     }
 
-    arma::vec f(const arma::vec& /*x*/, double /*dt*/) const {
-        throw std::runtime_error(
-            "AngleSpaceState::f() requires platform. Use f(x, dt, platform).");
+    // 2-arg f: uses cached platform from last f(x,dt,platform) call (spec:L96)
+    arma::vec f(const arma::vec& x, double dt) const {
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        SingerAcceleration3D<> base_model;
+        base_model.tau = tau;
+        base_model.a_max = a_max;
+        arma::vec9 x_cart = angle_space::sphericalToCartesian9(x, platform_pos_cached);
+        arma::vec9 x_cart_pred = base_model.f(x_cart, dt);
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        arma::vec9 x_sph_pred = angle_space::cartesianToSpherical9(x_cart_pred,
+                                                                    platform_pos_tdt,
+                                                                    platform_vel_cached);
+        platform_pos_cached = platform_pos_tdt;
+        last_cartesian_state_ = x_cart_pred;
+        return x_sph_pred;
     }
 
     template <typename Platform>
@@ -1097,11 +1222,22 @@ struct SingerAcceleration3D<AngleSpaceState> {
         return J_c2s * F_cart * J_s2c;
     }
 
+    // 2-arg F: uses cached platform from last f(x,dt,platform) call (spec:L96)
     arma::mat F(const arma::vec& x, double dt) const {
-        (void)x;
-        (void)dt;
-        throw std::runtime_error(
-            "AngleSpaceState::F() requires platform. Use F(x, dt, platform).");
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        SingerAcceleration3D<> base_model;
+        base_model.tau = tau;
+        base_model.a_max = a_max;
+        arma::vec9 x_cart = angle_space::sphericalToCartesian9(x, platform_pos_cached);
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        arma::mat F_cart = base_model.F(x_cart, dt);
+        arma::vec9 x_cart_pred = base_model.f(x_cart, dt);
+        arma::mat J_s2c = angle_space::sphericalToCartesianJacobian9(x, platform_pos_cached);
+        arma::mat J_c2s = angle_space::cartesianToSphericalJacobian9(x_cart_pred, platform_pos_tdt);
+        return J_c2s * F_cart * J_s2c;
     }
 
     void cacheState(const arma::vec& x) {
@@ -1119,6 +1255,14 @@ struct SingerAcceleration3D<AngleSpaceState> {
             last_cartesian_state_, platform_pos_cached);
         return J_c2s * Q_cart * J_c2s.t();
     }
+
+    // Cache platform from update() call so predict(dt) can use it (spec:L96)
+    template <typename Platform>
+    void cachePlatform(const Platform& platform) const {
+        platform_pos_cached = platform.position;
+        platform_vel_cached = platform.velocity;
+        platform_cached_ = true;
+    }
 };
 
 // ── OrnsteinUhlenbeck3D<AngleSpaceState> specialization ──
@@ -1132,6 +1276,7 @@ struct OrnsteinUhlenbeck3D<AngleSpaceState> {
     mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(6);
+    mutable bool platform_cached_ = false;
 
     template <typename Platform>
     arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
@@ -1156,13 +1301,29 @@ struct OrnsteinUhlenbeck3D<AngleSpaceState> {
         platform_pos_cached = platform_pos_tdt;
         platform_vel_cached = platform.velocity;
         last_cartesian_state_ = x_cart_pred;
+        platform_cached_ = true;
 
         return x_sph_pred;
     }
 
-    arma::vec f(const arma::vec& /*x*/, double /*dt*/) const {
-        throw std::runtime_error(
-            "AngleSpaceState::f() requires platform. Use f(x, dt, platform).");
+    // 2-arg f: uses cached platform from last f(x,dt,platform) call (spec:L96)
+    arma::vec f(const arma::vec& x, double dt) const {
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        OrnsteinUhlenbeck3D<> base_model;
+        base_model.tau_ou = tau_ou;
+        base_model.q_ou = q_ou;
+        arma::vec6 x_cart = angle_space::sphericalToCartesian6(x, platform_pos_cached);
+        arma::vec6 x_cart_pred = base_model.f(x_cart, dt);
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        arma::vec6 x_sph_pred = angle_space::cartesianToSpherical6(x_cart_pred,
+                                                                    platform_pos_tdt,
+                                                                    platform_vel_cached);
+        platform_pos_cached = platform_pos_tdt;
+        last_cartesian_state_ = x_cart_pred;
+        return x_sph_pred;
     }
 
     template <typename Platform>
@@ -1186,11 +1347,22 @@ struct OrnsteinUhlenbeck3D<AngleSpaceState> {
         return J_c2s * F_cart * J_s2c;
     }
 
+    // 2-arg F: uses cached platform from last f(x,dt,platform) call (spec:L96)
     arma::mat F(const arma::vec& x, double dt) const {
-        (void)x;
-        (void)dt;
-        throw std::runtime_error(
-            "AngleSpaceState::F() requires platform. Use F(x, dt, platform).");
+        if (!platform_cached_) {
+            throw std::runtime_error(
+                "AngleSpaceState: predict(dt) requires a cached platform from a prior update()");
+        }
+        OrnsteinUhlenbeck3D<> base_model;
+        base_model.tau_ou = tau_ou;
+        base_model.q_ou = q_ou;
+        arma::vec6 x_cart = angle_space::sphericalToCartesian6(x, platform_pos_cached);
+        arma::vec3 platform_pos_tdt = platform_pos_cached + platform_vel_cached * dt;
+        arma::mat F_cart = base_model.F(x_cart, dt);
+        arma::vec6 x_cart_pred = base_model.f(x_cart, dt);
+        arma::mat J_s2c = angle_space::sphericalToCartesianJacobian6(x, platform_pos_cached);
+        arma::mat J_c2s = angle_space::cartesianToSphericalJacobian6(x_cart_pred, platform_pos_tdt);
+        return J_c2s * F_cart * J_s2c;
     }
 
     void cacheState(const arma::vec& x) {
@@ -1207,6 +1379,14 @@ struct OrnsteinUhlenbeck3D<AngleSpaceState> {
         arma::mat J_c2s = angle_space::cartesianToSphericalJacobian6(
             last_cartesian_state_, platform_pos_cached);
         return J_c2s * Q_cart * J_c2s.t();
+    }
+
+    // Cache platform from update() call so predict(dt) can use it (spec:L96)
+    template <typename Platform>
+    void cachePlatform(const Platform& platform) const {
+        platform_pos_cached = platform.position;
+        platform_vel_cached = platform.velocity;
+        platform_cached_ = true;
     }
 };
 

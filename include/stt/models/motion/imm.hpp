@@ -96,6 +96,23 @@ struct any_is_angle_space<M, Rest...> {
 // Compile-time iteration helpers for IMM sub-model operations
 // ---------------------------------------------------------------------------
 
+// Helper: fill vector of native state dimensions for each sub-model
+template <arma::uword J, arma::uword Total>
+struct IMMNativeDimHelper {
+    template <typename IMMType>
+    static void run(IMMType& imm, std::vector<arma::uword>& dims) {
+        dims[J] = static_cast<arma::uword>(
+            state_dim_of<typename std::tuple_element<J, typename IMMType::SubModelTuple>::type>::value);
+        IMMNativeDimHelper<J + 1, Total>::run(imm, dims);
+    }
+};
+
+template <arma::uword Total>
+struct IMMNativeDimHelper<Total, Total> {
+    template <typename IMMType>
+    static void run(IMMType& /*imm*/, std::vector<arma::uword>& /*dims*/) {}
+};
+
 // Sub-model init: project common state/cov into each sub-model's storage
 template <arma::uword J, arma::uword Total>
 struct IMMInitHelper {
@@ -259,6 +276,10 @@ struct IMM {
     // Current model probabilities (weights)
     arma::vec modelProbs;
 
+    // Predicted model probabilities (c_j = sum_i p_{ij} * mu_i) stored by interact()
+    // Used as Bayesian prior in updateModelProbs() (spec:L607)
+    arma::vec predictedProbs_;
+
     // Per-model states and covariances
     std::vector<arma::vec> subModelStates;
     std::vector<arma::mat> subModelCovs;
@@ -271,19 +292,25 @@ struct IMM {
     std::vector<arma::vec> mixedStates;
     std::vector<arma::mat> mixedCovs;
 
+    // Native state dimensions for each sub-model (populated by initSubModels)
+    std::vector<arma::uword> nativeDims_;
+
     // Constructor
     IMM() : transitionMatrix(kNumModels, kNumModels, arma::fill::eye),
             initialProbs(kNumModels, arma::fill::ones),
             modelProbs(kNumModels),
+            predictedProbs_(kNumModels),
             subModelStates(kNumModels),
             subModelCovs(kNumModels),
             subModelInnovations(kNumModels),
             subModelInnovationCovs(kNumModels),
             mixedStates(kNumModels),
-            mixedCovs(kNumModels) {
-        // Initialize probabilities uniformly
+            mixedCovs(kNumModels),
+            nativeDims_(kNumModels, 0u) {
+        // Initialize probabilities uniformly; will be overridden by initSubModels
         initialProbs.fill(1.0 / static_cast<double>(kNumModels));
         modelProbs = initialProbs;
+        predictedProbs_ = initialProbs;
     }
 
     // Accessor for sub-model params by index
@@ -302,16 +329,21 @@ struct IMM {
     // Initialize sub-model states from common state (called on filter setState)
     // Each sub-model gets the projection of the common state onto its native dimensions.
     // Unmapped dimensions get zero state and immDefaultVariance covariance.
+    // Also applies initialProbs to modelProbs (spec: initialProbs set by user via params).
     void initSubModels(const arma::vec& x, const arma::mat& P) {
         IMMInitHelper<0, static_cast<arma::uword>(kNumModels)>::run(*this, x, P);
+        // Populate native dimension array for use in interact() capping
+        IMMNativeDimHelper<0, static_cast<arma::uword>(kNumModels)>::run(*this, nativeDims_);
+        // Apply user-configured initial probabilities
+        modelProbs = initialProbs;
+        predictedProbs_ = initialProbs;
     }
 
     // Interaction/mixing step (spec:L600-605)
     // Compute mixing probabilities mu_{i|j} = p_{ij} * mu_i / c_j
     // Produce mixed initial state and covariance for each sub-model j
     void interact(const arma::vec& x, const arma::mat& P) {
-        // For now, compute mixing probabilities
-        // c_j = sum_i p_{ij} * mu_i (normalization)
+        // c_j = sum_i p_{ij} * mu_i (predicted model probabilities / normalization)
         arma::vec c(kNumModels, arma::fill::zeros);
         for (arma::uword j = 0; j < kNumModels; ++j) {
             for (arma::uword i = 0; i < kNumModels; ++i) {
@@ -324,6 +356,9 @@ struct IMM {
             if (c(j) < 1e-12) c(j) = 1e-12;
         }
 
+        // Store predicted probabilities for use as Bayesian prior in updateModelProbs()
+        predictedProbs_ = c;
+
         // Compute mixing probabilities: mu_{i|j} = p_{ij} * mu_i / c_j
         std::vector<std::vector<double>> mixingProbs(kNumModels,
                                                       std::vector<double>(kNumModels));
@@ -335,7 +370,10 @@ struct IMM {
 
         // Mixed initial state and covariance for each sub-model j
         // x_0j = sum_i mu_{i|j} * x_i
-        // P_0j = sum_i mu_{i|j} * [P_i + (x_i - x_0j) * (x_i - x_0j)^T]
+        // P_0j = sum_i mu_{i|j} * [P_i_capped + (x_i - x_0j) * (x_i - x_0j)^T]
+        // where P_i_capped uses model i's native block + model j's own covariance for
+        // dimensions beyond model i's native range. This prevents the immDefaultVariance
+        // placeholder (1e6) from inflating model j's uncertainty in its own native states.
         for (arma::uword j = 0; j < kNumModels; ++j) {
             mixedStates[j].zeros(x.n_rows);
             mixedCovs[j].zeros(P.n_rows, P.n_cols);
@@ -346,9 +384,32 @@ struct IMM {
             }
 
             // Compute mixed covariance with spread-of-means (spec:L603-605)
+            // Use native-capped covariance for model i to avoid 1e6 placeholder pollution
+            const arma::uword nj = (nativeDims_.size() > j) ? nativeDims_[j] : x.n_rows;
             for (arma::uword i = 0; i < kNumModels; ++i) {
                 arma::vec diff = subModelStates[i] - mixedStates[j];
-                mixedCovs[j] += mixingProbs[j][i] * (subModelCovs[i] + diff * diff.t());
+                if (i == j || nativeDims_.empty()) {
+                    // Same model: use full covariance
+                    mixedCovs[j] += mixingProbs[j][i] * (subModelCovs[i] + diff * diff.t());
+                } else {
+                    // Different model: use capped covariance to avoid dummy-state pollution.
+                    // For model j's "extra" dimensions (beyond model i's native dim), use
+                    // model j's own covariance block instead of model i's placeholder.
+                    const arma::uword ni = nativeDims_[i];
+                    arma::mat Pcapped = subModelCovs[i];
+                    const arma::uword N = static_cast<arma::uword>(kCommonStateDim);
+                    if (ni < N && ni < nj) {
+                        // Replace the extra block (ni..nj-1) with model j's own estimate
+                        arma::uword extra_start = ni;
+                        arma::uword extra_end = nj - 1;
+                        Pcapped.submat(extra_start, extra_start, extra_end, extra_end) =
+                            subModelCovs[j].submat(extra_start, extra_start, extra_end, extra_end);
+                        // Zero out cross-terms involving extra dims from model i
+                        Pcapped.submat(0, extra_start, extra_start - 1, extra_end).zeros();
+                        Pcapped.submat(extra_start, 0, extra_end, extra_start - 1).zeros();
+                    }
+                    mixedCovs[j] += mixingProbs[j][i] * (Pcapped + diff * diff.t());
+                }
             }
         }
     }
@@ -372,45 +433,47 @@ struct IMM {
     }
 
     // Update model probabilities via Bayes' rule (spec:L607)
-    // mu_j^new = (mu_j^prior * likelihood_j) / sum_k(mu_k^prior * likelihood_k)
+    // Uses predictedProbs_ (c_j from interact()) as the Bayesian prior.
+    // Full Gaussian likelihood including det(S) normalization.
+    // mu_j^new = (c_j * N(innov_j; 0, S_j)) / sum_k(c_k * N(innov_k; 0, S_k))
     void updateModelProbs() {
-        arma::vec likelihoods(kNumModels);
-        double normalization = 0.0;
-
-        // Store prior probabilities before update
-        arma::vec mu_prior = modelProbs;
+        arma::vec log_weights(kNumModels);
 
         for (arma::uword j = 0; j < kNumModels; ++j) {
-            // Likelihood: exp(-0.5 * d2) where d2 is Mahalanobis distance squared
-            // Avoid numerical underflow by clamping d2
             double d2 = 0.0;
             if (subModelInnovationCovs[j].n_rows > 0 && subModelInnovations[j].n_rows > 0) {
                 try {
                     arma::vec d = arma::solve(subModelInnovationCovs[j], subModelInnovations[j]);
                     d2 = arma::dot(subModelInnovations[j], d);
                 } catch (...) {
-                    // Singular matrix; use large distance
                     d2 = 1e6;
                 }
             }
 
-            // Clamp d2 to prevent underflow
-            d2 = std::min(d2, 100.0);
-            likelihoods(j) = std::exp(-0.5 * d2);
+            // Full log-Gaussian likelihood: -0.5*(d2 + log(det(S)) + m*log(2*pi))
+            double log_det_S = std::log(std::max(arma::det(subModelInnovationCovs[j]), 1e-300));
+            double m = static_cast<double>(subModelInnovationCovs[j].n_rows);
+            double log_lik = -0.5 * (d2 + log_det_S + m * std::log(2.0 * M_PI));
 
-            // Bayes' rule: numerator = prior * likelihood
-            double numerator = mu_prior(j) * likelihoods(j);
-            normalization += numerator;
+            // Use predictedProbs_ (c_j) as Bayesian prior
+            double log_prior = std::log(std::max(predictedProbs_(j), 1e-300));
+            log_weights(j) = log_prior + log_lik;
         }
 
-        // Normalize to get posterior probabilities
-        if (normalization < 1e-12) {
+        // Numerically stable softmax: subtract max before exp
+        double log_max = arma::max(log_weights);
+        arma::vec weights(kNumModels);
+        for (arma::uword j = 0; j < kNumModels; ++j) {
+            weights(j) = std::exp(log_weights(j) - log_max);
+        }
+
+        double normalization = arma::sum(weights);
+        if (normalization < 1e-300) {
             // Fallback: uniform distribution
             modelProbs.fill(1.0 / static_cast<double>(kNumModels));
         } else {
             for (arma::uword j = 0; j < kNumModels; ++j) {
-                modelProbs(j) = (mu_prior(j) * likelihoods(j)) / normalization;
-                // Clamp to [1e-10, 1.0] to maintain numerical stability
+                modelProbs(j) = weights(j) / normalization;
                 modelProbs(j) = std::max(modelProbs(j), 1e-10);
             }
             // Re-normalize to ensure sum = 1.0

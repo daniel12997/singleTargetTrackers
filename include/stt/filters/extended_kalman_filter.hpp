@@ -112,12 +112,20 @@ private:
     // IMM predict path (spec:L613-615)
     // 1. interact() — mix sub-model states
     // 2. predictSubModels() — propagate each sub-model with its own f/F/Q
-    // 3. combine() — merge into common state/cov
+    // combine() is NOT called here; it runs only after update() (spec:L623)
     template <typename Platform>
     void predictImpl_IMM(double dt, const Platform& /*platform*/, std::true_type) {
         Base::motionModel_.interact(Base::x_, Base::P_);
         Base::motionModel_.predictSubModels(dt);
-        Base::motionModel_.combine(Base::x_, Base::P_);
+        // Probability-weighted mean (not full combine — no spread-of-means)
+        const arma::uword nModels = static_cast<arma::uword>(
+            std::remove_reference<decltype(Base::motionModel_)>::type::kNumModels);
+        Base::x_.zeros();
+        Base::P_.zeros();
+        for (arma::uword j = 0; j < nModels; ++j) {
+            Base::x_ += Base::motionModel_.modelProbs(j) * Base::motionModel_.subModelStates[j];
+            Base::P_ += Base::motionModel_.modelProbs(j) * Base::motionModel_.subModelCovs[j];
+        }
         Base::enforceSymmetry(Base::P_);
     }
 
@@ -128,12 +136,15 @@ private:
             std::integral_constant<bool, state_traits<MotionModel>::kIsAngleSpace>{});
     }
 
-    // AngleSpaceState predict: pass platform to 3-argument overloads (spec:L96)
+    // AngleSpaceState predict: use 2-arg f/F which use cached platform (spec:L96)
+    // The 2-arg overloads use the platform cached from the last f(x,dt,platform) call.
+    // If predict(dt) is called before any update(), the motion model will throw a
+    // runtime_error (correct per spec: predict(dt) before first update is an error).
     template <typename Platform>
-    void predictImpl_AngleSpace(double dt, const Platform& platform, std::true_type) {
-        arma::mat Fmat = Base::motionModel_.F(Base::x_, dt, platform);
+    void predictImpl_AngleSpace(double dt, const Platform& /*platform*/, std::true_type) {
+        arma::mat Fmat = Base::motionModel_.F(Base::x_, dt);
         arma::mat Qmat = Base::motionModel_.Q(dt);
-        Base::x_ = Base::motionModel_.f(Base::x_, dt, platform);
+        Base::x_ = Base::motionModel_.f(Base::x_, dt);
         Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
         Base::enforceSymmetry(Base::P_);
     }
@@ -222,8 +233,21 @@ private:
     template <typename Platform>
     void updateImpl_IMM(const arma::vec& z, const arma::mat& R,
                         const Platform& platform, std::false_type) {
+        // For AngleSpaceState models, cache the platform so predict(dt) can use it
+        cachePlatformIfAngleSpace(platform,
+            std::integral_constant<bool, state_traits<MotionModel>::kIsAngleSpace>{});
         updateImpl_NonAugmented(z, R, platform);
     }
+
+    // Cache platform in motion model for AngleSpace models (spec:L96)
+    template <typename Platform>
+    void cachePlatformIfAngleSpace(const Platform& platform, std::true_type) {
+        Base::motionModel_.cachePlatform(platform);
+    }
+
+    // No-op for non-AngleSpace models
+    template <typename Platform>
+    void cachePlatformIfAngleSpace(const Platform& /*platform*/, std::false_type) {}
 
     // Standard EKF update (non-IMM, non-AugmentedState): handles MeasNoiseProp
     template <typename Platform>

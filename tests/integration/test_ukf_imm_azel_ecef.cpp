@@ -38,9 +38,9 @@ TEST(IMMIntegrationTest, ModelProbabilities) {
 
     arma::vec probs = tracker.getModelProbabilities();
     EXPECT_EQ(probs.n_rows, 2u);
-    // Note: Without full filter integration of IMM, probabilities won't be updated
-    // Just verify the vector has the correct size
     EXPECT_NEAR(arma::sum(probs), 1.0, 1e-6);
+    // After setState with initialProbs = {0.9, 0.1}, CV model should dominate
+    EXPECT_NEAR(probs(0), 0.9, 0.05);
 }
 
 TEST(IMMIntegrationTest, PredictUpdateCycle) {
@@ -94,9 +94,11 @@ TEST(IMMIntegrationTest, ManeuverDetection) {
         tracker.update({az, el, r}, R, platform);
     }
 
-    // Without full filter integration, we just verify the tracker runs
     auto probs1 = tracker.getModelProbabilities();
     EXPECT_EQ(probs1.n_rows, 2u);
+    // After steady CV motion, CV model probability should dominate
+    double cv_prob_steady = probs1(0);
+    EXPECT_GT(cv_prob_steady, 0.5);
 
     // Phase 2: maneuver (add acceleration)
     for (arma::uword i = 0; i < 10; ++i) {
@@ -111,4 +113,7 @@ TEST(IMMIntegrationTest, ManeuverDetection) {
 
     auto probs2 = tracker.getModelProbabilities();
     EXPECT_EQ(probs2.n_rows, 2u);
+    // After maneuver, CA model should have non-trivial probability
+    double ca_prob_maneuver = probs2(1);
+    EXPECT_GT(ca_prob_maneuver, 0.15);
 }
