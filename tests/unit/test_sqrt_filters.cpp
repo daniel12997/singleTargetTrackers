@@ -1,8 +1,11 @@
+#include <stt/filters/sqrt_kalman_filter.hpp>
 #include <stt/filters/sqrt_ekf.hpp>
 #include <stt/filters/sqrt_ukf.hpp>
+#include <stt/filters/kalman_filter.hpp>
 #include <stt/filters/extended_kalman_filter.hpp>
 #include <stt/filters/unscented_kalman_filter.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
+#include <stt/models/measurement/cartesian_position.hpp>
 #include <stt/models/measurement/azimuth_elevation_range.hpp>
 #include <stt/frames/ned.hpp>
 #include <stt/platform/truth_platform.hpp>
@@ -11,6 +14,95 @@
 #include <cmath>
 
 using namespace stt;
+
+// ===========================================================================
+// SqrtKF Tests
+// ===========================================================================
+
+TEST(SqrtKFTest, MatchesKFOutput) {
+    // SqrtKF should produce the same state and covariance as KF
+    KFParams<ConstantVelocity3D<>> kf_params;
+    kf_params.q = 1.0;
+    SqrtKFParams<ConstantVelocity3D<>> sqrt_params;
+    sqrt_params.q = 1.0;
+
+    KalmanFilter<ConstantVelocity3D<>, CartesianPosition<NED>> kf(kf_params);
+    SqrtKF<ConstantVelocity3D<>, CartesianPosition<NED>> sqrtKf(sqrt_params);
+
+    arma::vec x0 = {100, 200, 300, 10, 20, 30};
+    arma::mat P0 = arma::eye(6, 6) * 100.0;
+    kf.setState(x0, P0);
+    sqrtKf.setState(x0, P0);
+
+    TruthPlatform platform({0, 0, 0});
+    arma::mat R = arma::eye(3, 3) * 10.0;
+
+    for (arma::uword i = 0; i < 20; ++i) {
+        kf.predict(0.1);
+        sqrtKf.predict(0.1);
+
+        arma::vec z = {100.0 + static_cast<double>(i), 200.0 + static_cast<double>(i), 300.0 + static_cast<double>(i)};
+        kf.update(z, R, platform);
+        sqrtKf.update(z, R, platform);
+    }
+
+    EXPECT_NEAR(arma::norm(kf.getState() - sqrtKf.getState()), 0.0, 1e-6);
+    EXPECT_NEAR(arma::norm(kf.getCovariance() - sqrtKf.getCovariance(), "fro"), 0.0, 1e-4);
+}
+
+TEST(SqrtKFTest, CholeskyFactorAvailable) {
+    SqrtKFParams<ConstantVelocity3D<>> params;
+    params.q = 1.0;
+    SqrtKF<ConstantVelocity3D<>, CartesianPosition<NED>> tracker(params);
+    tracker.setState({0, 0, 0, 0, 0, 0}, arma::eye(6, 6) * 100.0);
+    tracker.predict(1.0);
+
+    arma::mat L = tracker.getCovarianceCholesky();
+    arma::mat P_reconstructed = L * L.t();
+    EXPECT_NEAR(arma::norm(tracker.getCovariance() - P_reconstructed, "fro"), 0.0, 1e-10);
+}
+
+TEST(SqrtKFTest, GuaranteedPDAfterManyCycles) {
+    SqrtKFParams<ConstantVelocity3D<>> params;
+    params.q = 0.01;  // very small process noise
+    SqrtKF<ConstantVelocity3D<>, CartesianPosition<NED>> tracker(params);
+    tracker.setState(arma::zeros(6), arma::eye(6, 6) * 1000.0);
+
+    TruthPlatform platform({0, 0, 0});
+    arma::mat R = arma::eye(3, 3) * 0.01;
+
+    for (arma::uword i = 0; i < 500; ++i) {
+        tracker.predict(0.1);
+        tracker.update({static_cast<double>(i), 0.0, 0.0}, R, platform);
+    }
+
+    // Should always remain PD (that's the point of sqrt filters)
+    arma::mat L;
+    EXPECT_TRUE(arma::chol(L, tracker.getCovariance(), "lower"));
+}
+
+TEST(SqrtKFTest, CholeskyConsistentAfterUpdate) {
+    SqrtKFParams<ConstantVelocity3D<>> params;
+    params.q = 1.0;
+    SqrtKF<ConstantVelocity3D<>, CartesianPosition<NED>> tracker(params);
+    tracker.setState({100, 200, 300, 10, 20, 30}, arma::eye(6, 6) * 100.0);
+
+    TruthPlatform platform({0, 0, 0});
+    arma::mat R = arma::eye(3, 3) * 5.0;
+
+    tracker.predict(1.0);
+    tracker.update({110, 220, 330}, R, platform);
+
+    arma::mat L = tracker.getCovarianceCholesky();
+    arma::mat P = tracker.getCovariance();
+    arma::mat P_from_L = L * L.t();
+
+    EXPECT_NEAR(arma::norm(P - P_from_L, "fro"), 0.0, 1e-10);
+
+    // Covariance should be positive definite
+    arma::vec eigval = arma::eig_sym(P);
+    EXPECT_GT(eigval.min(), 0.0);
+}
 
 // ===========================================================================
 // SqrtEKF Tests
