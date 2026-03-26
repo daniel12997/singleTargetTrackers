@@ -47,3 +47,20 @@ if(STT_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
 endif()
+
+# Examples
+option(STT_BUILD_EXAMPLES "Build example programs" ON)
+if(STT_BUILD_EXAMPLES)
+    # Helper to build an example
+    function(stt_add_example EXAMPLE_NAME EXAMPLE_SOURCE)
+        add_executable(${EXAMPLE_NAME} ${EXAMPLE_SOURCE})
+        target_link_libraries(${EXAMPLE_NAME} PRIVATE stt)
+    endfunction()
+
+    stt_add_example(ekf_cv_azelr_ned examples/ekf_cv_azelr_ned.cpp)
+    stt_add_example(ukf_ca_azel_ecef examples/ukf_ca_azel_ecef.cpp)
+    stt_add_example(pf_ctrv_range_fsd examples/pf_ctrv_range_fsd.cpp)
+    stt_add_example(imm_ekf_azel_range_rate_enu examples/imm_ekf_azel_range_rate_enu.cpp)
+    stt_add_example(sensor_covariance_augmented examples/sensor_covariance_augmented.cpp)
+    stt_add_example(sensor_covariance_meas_noise examples/sensor_covariance_meas_noise.cpp)
+endif()
