@@ -48,6 +48,63 @@ public:
         Base::motionModel_ = static_cast<const MotionModel&>(params);
     }
 
+    // Override gate() to compute S from sigma points (no explicit H needed)
+    template <typename Platform>
+    double gate(const arma::vec& z, const arma::mat& R, const Platform& platform) {
+        const arma::uword n = Base::x_.n_rows;
+        const arma::uword m = z.n_rows;
+        auto isAngle = Base::measModel_.isAngularComponent();
+
+        SigmaPoints sp = generateSigmaPoints(Base::x_, Base::P_);
+
+        // Transform sigma points through h(x, platform)
+        arma::mat Zi(m, 2 * n + 1);
+        for (arma::uword i = 0; i <= 2 * n; ++i) {
+            Zi.col(i) = Base::measModel_.template h<MotionModel>(sp.points.col(i), platform);
+        }
+
+        // Predicted measurement mean (circular averaging for angles)
+        arma::vec z_pred = arma::zeros(m);
+        for (arma::uword j = 0; j < m; ++j) {
+            if (j < isAngle.size() && isAngle[j]) {
+                double S_sum = 0.0, C_sum = 0.0;
+                for (arma::uword i = 0; i <= 2 * n; ++i) {
+                    S_sum += sp.wm(i) * std::sin(Zi(j, i));
+                    C_sum += sp.wm(i) * std::cos(Zi(j, i));
+                }
+                z_pred(j) = std::atan2(S_sum, C_sum);
+            } else {
+                for (arma::uword i = 0; i <= 2 * n; ++i) {
+                    z_pred(j) += sp.wm(i) * Zi(j, i);
+                }
+            }
+        }
+
+        // Innovation covariance S from sigma points
+        arma::mat S = arma::zeros(m, m);
+        for (arma::uword i = 0; i <= 2 * n; ++i) {
+            arma::vec dz = Zi.col(i) - z_pred;
+            // Wrap angular residuals
+            for (arma::uword j = 0; j < m; ++j) {
+                if (j < isAngle.size() && isAngle[j]) {
+                    dz(j) = AngleWrap<double>(Zi(j, i)) - AngleWrap<double>(z_pred(j));
+                }
+            }
+            S += sp.wc(i) * dz * dz.t();
+        }
+        S += R;
+
+        // Innovation with wrapping
+        arma::vec innov = z - z_pred;
+        for (arma::uword j = 0; j < m; ++j) {
+            if (j < isAngle.size() && isAngle[j]) {
+                innov(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(z_pred(j));
+            }
+        }
+
+        return arma::dot(innov, arma::solve(S, innov));
+    }
+
 private:
     double alpha_, beta_, kappa_;
 
