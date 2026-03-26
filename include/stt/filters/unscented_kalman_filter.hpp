@@ -13,6 +13,7 @@
 //   Wan & van der Merwe (2000) practical UKF (spec:L1060)
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
 #include <cmath>
@@ -35,6 +36,9 @@ template <typename MotionModel, typename MeasurementModel,
 class UKF
     : public FilterBase<UKF<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<UKF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 
@@ -110,9 +114,41 @@ private:
         Base::enforceSymmetry(Base::P_);
     }
 
-    // Non-IMM predict: standard UKF unscented transform
+    // Non-IMM predict: dispatch on kIsAngleSpace
     template <typename Platform>
-    void predictImpl_IMM(double dt, const Platform& /*platform*/, std::false_type) {
+    void predictImpl_IMM(double dt, const Platform& platform, std::false_type) {
+        predictImpl_AngleSpace(dt, platform,
+            std::integral_constant<bool, state_traits<MotionModel>::kIsAngleSpace>{});
+    }
+
+    // AngleSpaceState predict: propagate sigma points through 3-arg f(x, dt, platform) (spec:L96)
+    template <typename Platform>
+    void predictImpl_AngleSpace(double dt, const Platform& platform, std::true_type) {
+        Base::motionModel_.cacheState(Base::x_);
+
+        const arma::uword n = Base::x_.n_rows;
+        SigmaPoints sp = generateSigmaPoints(Base::x_, Base::P_);
+
+        // Propagate sigma points through f(x, dt, platform)
+        arma::mat Xi(n, 2 * n + 1);
+        for (arma::uword i = 0; i <= 2 * n; ++i) {
+            Xi.col(i) = Base::motionModel_.f(sp.points.col(i), dt, platform);
+        }
+
+        Base::x_ = Xi * sp.wm;
+
+        Base::P_ = arma::zeros(n, n);
+        for (arma::uword i = 0; i <= 2 * n; ++i) {
+            arma::vec dx = Xi.col(i) - Base::x_;
+            Base::P_ += sp.wc(i) * dx * dx.t();
+        }
+        Base::P_ += Base::motionModel_.Q(dt);
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Non-AngleSpace (Cartesian) predict: standard UKF unscented transform
+    template <typename Platform>
+    void predictImpl_AngleSpace(double dt, const Platform& /*platform*/, std::false_type) {
         // Cache pre-predict state for state-dependent Q (frozen-coefficient, spec:L552)
         Base::motionModel_.cacheState(Base::x_);
 
@@ -165,10 +201,24 @@ private:
         Base::S_ = Base::motionModel_.subModelInnovationCovs[0];
     }
 
+    // Cache platform in motion model for AngleSpace models (spec:L96)
+    template <typename Platform>
+    void cachePlatformIfAngleSpace(const Platform& platform, std::true_type) {
+        Base::motionModel_.cachePlatform(platform);
+    }
+
+    // No-op for non-AngleSpace models
+    template <typename Platform>
+    void cachePlatformIfAngleSpace(const Platform& /*platform*/, std::false_type) {}
+
     // Non-IMM update: standard UKF unscented transform
     template <typename Platform>
     void updateImpl_IMM(const arma::vec& z, const arma::mat& R,
                         const Platform& platform, std::false_type) {
+        // For AngleSpaceState models, cache the platform so predict(dt) can use it
+        cachePlatformIfAngleSpace(platform,
+            std::integral_constant<bool, state_traits<MotionModel>::kIsAngleSpace>{});
+
         const arma::uword n = Base::x_.n_rows;
         const arma::uword m = z.n_rows;
         auto isAngle = Base::measModel_.isAngularComponent();

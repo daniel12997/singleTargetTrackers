@@ -21,6 +21,7 @@
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/filters/extended_kalman_filter.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <stt/models/motion/state_traits.hpp>
 #include <armadillo>
@@ -53,6 +54,9 @@ template <typename MotionModel, typename MeasurementModel,
           typename PlatformPolicy = NonePlatform>
 class PF : public FilterBase<PF<MotionModel, MeasurementModel, PlatformPolicy>,
                              MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<PF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 
@@ -67,6 +71,8 @@ public:
           proposal_(params.proposal),
           regularize_(params.regularize),
           initialSensorCov_(params.initialSensorCov) {
+        // Spec L470 requires static_assert, but enableSmoothing is a runtime param.
+        // C++11 cannot static_assert on runtime values; runtime check is the best available.
         if (params.enableSmoothing) {
             throw std::invalid_argument("enableSmoothing is not supported with Particle Filters (spec:L470)");
         }

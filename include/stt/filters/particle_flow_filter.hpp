@@ -27,6 +27,7 @@
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/augmented_state.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/platform/covariance_platform.hpp>
 #include <stt/platform/none_platform.hpp>
 #include <stt/utils/angle_wrap.hpp>
@@ -63,6 +64,8 @@ class ParticleFlowFilter
     // ParticleFlowFilter is incompatible with AugmentedState (spec:L390)
     static_assert(!is_augmented_state<PlatformPolicy>::value,
         "ParticleFlowFilter is incompatible with AugmentedState (spec:L390)");
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
 
     using Base = FilterBase<ParticleFlowFilter, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
@@ -75,6 +78,8 @@ public:
           flowEpsilon_(params.flowEpsilon),
           particles_(Base::kStateDim, params.numParticles),
           weights_(params.numParticles, arma::fill::ones) {
+        // Spec L470 requires static_assert, but enableSmoothing is a runtime param.
+        // C++11 cannot static_assert on runtime values; runtime check is the best available.
         if (params.enableSmoothing) {
             throw std::invalid_argument("enableSmoothing is not supported with Particle Filters (spec:L470)");
         }

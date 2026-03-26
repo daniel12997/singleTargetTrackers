@@ -14,6 +14,7 @@
 //   Bell & Cathey (1993) (spec:L1070)
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
 
@@ -34,6 +35,9 @@ template <typename MotionModel, typename MeasurementModel,
 class IEKF
     : public FilterBase<IEKF<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<IEKF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 

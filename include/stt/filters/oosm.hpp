@@ -20,6 +20,7 @@
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/filters/extended_kalman_filter.hpp>
+#include <stt/models/motion/state_traits.hpp>
 #include <stt/platform/none_platform.hpp>
 #include <armadillo>
 #include <vector>
@@ -81,9 +82,11 @@ class OOSM<EKF<MotionModel, MeasurementModel, PlatformPolicy>> {
     static_assert(!is_imm<MotionModel>::value,
                   "OOSM<EKF<IMM<...>, ...>> is disallowed: "
                   "rolling back IMM model probabilities is unsupported (spec:L452)");
-    // OOSM + AugmentedState is not supported.
-    static_assert(!is_augmented_state<PlatformPolicy>::value,
-                  "OOSM with AugmentedState is not supported");
+    // OOSM + AngleSpaceState is not supported: sub-interval retrodiction requires
+    // platform at t_late which is not available during propagateCorrection.
+    static_assert(!state_traits<MotionModel>::kIsAngleSpace,
+                  "OOSM with AngleSpaceState is not supported: "
+                  "sub-interval retrodiction requires platform at t_late");
 public:
     using MotionModelType = MotionModel;
     using MeasurementModelType = MeasurementModel;

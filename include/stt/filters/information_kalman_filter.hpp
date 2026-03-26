@@ -17,6 +17,7 @@
 //   Bierman & Maybeck (1973) "Stochastic Sequential Estimation" (information filter derivation)
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/platform/none_platform.hpp>
 #include <stt/utils/angle_wrap.hpp>
 
@@ -42,6 +43,9 @@ template <typename MotionModel, typename MeasurementModel,
           typename PlatformPolicy = NonePlatform>
 class IKF : public FilterBase<IKF<MotionModel, MeasurementModel, PlatformPolicy>,
                                MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
 private:
     using Base = FilterBase<IKF<MotionModel, MeasurementModel, PlatformPolicy>,
                             MotionModel, MeasurementModel, PlatformPolicy>;

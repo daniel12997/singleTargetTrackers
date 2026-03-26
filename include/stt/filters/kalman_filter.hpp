@@ -11,6 +11,7 @@
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/platform/none_platform.hpp>
 
 #pragma GCC diagnostic push
@@ -43,6 +44,8 @@ class KalmanFilter
     // KF + IMM is not supported (spec:L55)
     static_assert(!is_imm<MotionModel>::value,
         "KalmanFilter + IMM is not supported (spec:L55)");
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
 
 private:
     using Base =

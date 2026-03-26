@@ -28,6 +28,7 @@
 //   Bierman (1977) "Factorization Methods for Discrete Sequential Estimation"
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
 #include <stdexcept>
@@ -48,6 +49,9 @@ template <typename MotionModel, typename MeasurementModel,
 class SqrtKF
     : public FilterBase<SqrtKF<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<SqrtKF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 

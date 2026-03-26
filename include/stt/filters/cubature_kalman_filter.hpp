@@ -11,6 +11,7 @@
 //   Arasaratnam & Haykin (2009) (spec:L1072)
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
 #include <cmath>
@@ -30,6 +31,9 @@ template <typename MotionModel, typename MeasurementModel,
 class CKF
     : public FilterBase<CKF<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<CKF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 

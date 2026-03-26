@@ -27,6 +27,7 @@
 //   Bierman & Thornton (1977) "Numerical Comparison of Kalman Filter Algorithms"
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
 #include <cmath>
@@ -48,6 +49,9 @@ template <typename MotionModel, typename MeasurementModel,
 class SqrtEKF
     : public FilterBase<SqrtEKF<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<SqrtEKF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 

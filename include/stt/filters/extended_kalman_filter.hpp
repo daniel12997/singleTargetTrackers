@@ -13,6 +13,7 @@
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/augmented_state.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/platform/covariance_platform.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
@@ -44,6 +45,9 @@ template <typename MotionModel, typename MeasurementModel,
 class EKF
     : public FilterBase<EKF<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<EKF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 
@@ -136,15 +140,15 @@ private:
             std::integral_constant<bool, state_traits<MotionModel>::kIsAngleSpace>{});
     }
 
-    // AngleSpaceState predict: use 2-arg f/F which use cached platform (spec:L96)
-    // The 2-arg overloads use the platform cached from the last f(x,dt,platform) call.
-    // If predict(dt) is called before any update(), the motion model will throw a
-    // runtime_error (correct per spec: predict(dt) before first update is an error).
+    // AngleSpaceState predict: use 3-arg f/F with provided platform (spec:L96)
+    // The provided platform is forwarded so that the motion model can transform
+    // the state using the correct reference frame at this predict step.
     template <typename Platform>
-    void predictImpl_AngleSpace(double dt, const Platform& /*platform*/, std::true_type) {
-        arma::mat Fmat = Base::motionModel_.F(Base::x_, dt);
+    void predictImpl_AngleSpace(double dt, const Platform& platform, std::true_type) {
+        Base::motionModel_.cacheState(Base::x_);
+        arma::mat Fmat = Base::motionModel_.F(Base::x_, dt, platform);
         arma::mat Qmat = Base::motionModel_.Q(dt);
-        Base::x_ = Base::motionModel_.f(Base::x_, dt);
+        Base::x_ = Base::motionModel_.f(Base::x_, dt, platform);
         Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
         Base::enforceSymmetry(Base::P_);
     }

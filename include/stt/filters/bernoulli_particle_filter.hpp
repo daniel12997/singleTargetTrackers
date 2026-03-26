@@ -15,6 +15,7 @@
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/augmented_state.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <stt/models/motion/state_traits.hpp>
 #include <armadillo>
@@ -51,11 +52,16 @@ template <typename MotionModel, typename MeasurementModel,
 class BernoulliPF
     : public FilterBase<BernoulliPF<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    static_assert(!is_considered_state<PlatformPolicy>::value,
+        "ConsideredState is only valid with SchmidtKF (spec:L329)");
+
     using Base = FilterBase<BernoulliPF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 
 public:
     explicit BernoulliPF(const BernoulliPFParams<MotionModel>& params) {
+        // Spec L470 requires static_assert, but enableSmoothing is a runtime param.
+        // C++11 cannot static_assert on runtime values; runtime check is the best available.
         if (params.enableSmoothing) {
             throw std::invalid_argument("enableSmoothing is not supported with Particle Filters (spec:L470)");
         }
