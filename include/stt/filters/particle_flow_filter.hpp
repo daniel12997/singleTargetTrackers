@@ -126,7 +126,14 @@ public:
                     sinSum += weights_(i) * std::sin(particles_(idx, i));
                     cosSum += weights_(i) * std::cos(particles_(idx, i));
                 }
-                Base::x_(idx) = std::atan2(sinSum, cosSum);
+                // Check for degenerate case: resultant length near zero
+                double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+                if (resultant < 1e-10) {
+                    // Degenerate case — use standard weighted mean
+                    Base::x_(idx) = arma::dot(particles_.row(idx), weights_);
+                } else {
+                    Base::x_(idx) = std::atan2(sinSum, cosSum);
+                }
             }
         }
 
@@ -163,7 +170,14 @@ private:
                     sinSum += weights_(i) * std::sin(particles_(idx, i));
                     cosSum += weights_(i) * std::cos(particles_(idx, i));
                 }
-                mean(idx) = std::atan2(sinSum, cosSum);
+                // Check for degenerate case: resultant length near zero
+                double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+                if (resultant < 1e-10) {
+                    // Degenerate case — use standard weighted mean
+                    mean(idx) = arma::dot(particles_.row(idx), weights_);
+                } else {
+                    mean(idx) = std::atan2(sinSum, cosSum);
+                }
             }
         }
 
@@ -213,7 +227,14 @@ private:
                     sinSum += weights_(i) * std::sin(particles_(idx, i));
                     cosSum += weights_(i) * std::cos(particles_(idx, i));
                 }
-                Base::x_(idx) = std::atan2(sinSum, cosSum);
+                // Check for degenerate case: resultant length near zero
+                double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+                if (resultant < 1e-10) {
+                    // Degenerate case — use standard weighted mean
+                    Base::x_(idx) = arma::dot(particles_.row(idx), weights_);
+                } else {
+                    Base::x_(idx) = std::atan2(sinSum, cosSum);
+                }
             }
         }
         Base::P_ = computeWeightedCovariance();
@@ -255,7 +276,14 @@ private:
                     sinSum += weights_(i) * std::sin(particles_(idx, i));
                     cosSum += weights_(i) * std::cos(particles_(idx, i));
                 }
-                Base::x_(idx) = std::atan2(sinSum, cosSum);
+                // Check for degenerate case: resultant length near zero
+                double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+                if (resultant < 1e-10) {
+                    // Degenerate case — use standard weighted mean
+                    Base::x_(idx) = arma::dot(particles_.row(idx), weights_);
+                } else {
+                    Base::x_(idx) = std::atan2(sinSum, cosSum);
+                }
             }
         }
         Base::P_ = computeWeightedCovariance();
@@ -311,6 +339,9 @@ private:
         arma::mat I_state = arma::eye(Base::kStateDim, Base::kStateDim);
         arma::mat P_bar_inv = arma::solve(P_bar, I_state);
 
+        // Hoist R_inv_H computation outside the loop (constant throughout)
+        arma::mat R_inv_H = arma::solve(R, H);
+
         for (arma::uword step = 0; step < numFlowSteps_; ++step) {
             double lambda = delta_lambda * (0.5 + static_cast<double>(step));
 
@@ -327,8 +358,6 @@ private:
             arma::vec b = I_plus_2A * P_bar * H.t() * M * innovation;
 
             // Compute P_lambda = (P_bar^{-1} + lambda * H^T * R^{-1} * H)^{-1}
-            // First compute R^{-1} * H via solve: R^{-1} * H = solve(R, H)
-            arma::mat R_inv_H = arma::solve(R, H);
             arma::mat M_inv_arg = P_bar_inv + lambda * H.t() * R_inv_H;
             arma::mat P_lambda = arma::solve(M_inv_arg, I_state);
 
