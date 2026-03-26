@@ -405,8 +405,10 @@ struct IMM {
                         Pcapped.submat(extra_start, extra_start, extra_end, extra_end) =
                             subModelCovs[j].submat(extra_start, extra_start, extra_end, extra_end);
                         // Zero out cross-terms involving extra dims from model i
-                        Pcapped.submat(0, extra_start, extra_start - 1, extra_end).zeros();
-                        Pcapped.submat(extra_start, 0, extra_end, extra_start - 1).zeros();
+                        if (extra_start > 0) {
+                            Pcapped.submat(0, extra_start, extra_start - 1, extra_end).zeros();
+                            Pcapped.submat(extra_start, 0, extra_end, extra_start - 1).zeros();
+                        }
                     }
                     mixedCovs[j] += mixingProbs[j][i] * (Pcapped + diff * diff.t());
                 }
