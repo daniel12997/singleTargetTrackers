@@ -32,7 +32,7 @@ enum class Proposal {
 template <typename MotionModel>
 struct PFParams : public MotionModel {
     int numParticles = 500;
-    int resampleThreshold = 250;  // ESS threshold for resampling
+    int resampleThreshold = 0;  // 0 means default to numParticles/2
     Proposal proposal = Proposal::Bootstrap;
     bool regularize = false;  // MCMC regularization flag
 };
@@ -49,7 +49,9 @@ public:
 
     explicit PF(const PFParams<MotionModel>& params)
         : numParticles_(params.numParticles),
-          resampleThreshold_(params.resampleThreshold),
+          resampleThreshold_((params.resampleThreshold > 0)
+                                 ? params.resampleThreshold
+                                 : params.numParticles / 2),
           proposal_(params.proposal),
           regularize_(params.regularize) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
@@ -204,57 +206,65 @@ private:
         logWeights_.fill(std::log(1.0 / numParticles_));
     }
 
-    // MCMC regularization via Metropolis-Hastings jitter (spec:L238)
-    void mcmcRegularization() {
+    // Helper: log-likelihood of observation z given particle x under Gaussian N(h(x), R)
+    template <typename Platform>
+    double logLikelihood(const arma::vec& z, const arma::vec& x, const arma::mat& R,
+                         const Platform& platform) const {
+        arma::vec z_pred = Base::measModel_.template h<MotionModel>(x, platform);
+        arma::vec innov = z - z_pred;
+
+        auto isAngle = Base::measModel_.isAngularComponent();
+        for (size_t d = 0; d < isAngle.size(); ++d) {
+            if (isAngle[d]) {
+                innov(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred(d));
+            }
+        }
+
+        arma::vec r_inv_innov = arma::solve(R, innov);
+        return -0.5 * arma::dot(innov, r_inv_innov);
+    }
+
+    // Kernel density jitter with Metropolis-Hastings acceptance (spec:L238).
+    // Applies a single MH step per particle using a Gaussian kernel proposal
+    // centred on each particle (Silverman bandwidth). The MH acceptance step
+    // ensures the jitter does not corrupt the posterior — only moves that
+    // increase the observation log-likelihood are accepted with certainty;
+    // downward moves are accepted with probability exp(delta_log_lik).
+    void mcmcRegularization(std::function<double(const arma::vec&)> logLik) {
         if (!regularize_) return;
 
         // Compute bandwidth via Silverman's rule
         arma::mat cov = computeWeightedCovariance();
         double h = std::pow(4.0 / (kStateDim + 2) / numParticles_, 1.0 / (kStateDim + 4.0));
-        arma::mat L = h * arma::chol(cov, "lower");
-
-        std::normal_distribution<double> normal(0.0, 1.0);
+        arma::mat L;
+        bool ok = arma::chol(L, h * h * cov, "lower");
+        if (!ok) return;  // Skip jitter if covariance is degenerate
 
         for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
-            // Propose move from N(x_i, (h*cov))
-            arma::vec noise = arma::zeros(kStateDim);
-            for (arma::uword d = 0; d < static_cast<arma::uword>(kStateDim); ++d) {
-                noise(d) = normal(rng_);
-            }
-            arma::vec x_prop = particles_.col(i) + L * noise;
+            arma::vec x_prop = particles_.col(i) + L * arma::randn(kStateDim);
 
-            // For now, accept all proposals (simulating MH with symmetric proposal)
-            // In a full implementation, would compute likelihood ratio
-            particles_.col(i) = x_prop;
+            // Metropolis-Hastings acceptance step
+            double log_alpha = logLik(x_prop) - logLik(particles_.col(i));
+            double u = arma::randu<double>();
+            if (std::log(u) < log_alpha) {
+                particles_.col(i) = x_prop;  // accept
+            }
+            // else: reject — keep current particle
         }
     }
 
-    // Locally optimal proposal with EKF (spec:L234-236)
-    // For basic implementation, we apply a simple EKF-like update at each particle.
-    // A full implementation would construct EKF objects properly.
-    template <typename Platform>
-    void locallyOptimalProposal(const arma::vec& /*z*/, const arma::mat& /*R*/,
-                               const Platform& /*platform*/) {
-        // TODO: Implement full EKF-based locally optimal proposal
-        // For now, this is a placeholder that doesn't modify particles
-    }
-
+    // Predict step: Fix 4 — hoist Q/chol outside the particle loop
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
-        // Propagate each particle through motion model
-        std::normal_distribution<double> normal(0.0, 1.0);
-        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
-            arma::vec x = particles_.col(i);
-            arma::vec x_pred = Base::motionModel_.f(x, dt);
+        Base::motionModel_.cacheState(Base::x_);
+        arma::mat Q = Base::motionModel_.Q(dt);
+        arma::mat L_Q;
+        arma::chol(L_Q, Q, "lower");
 
-            // Add process noise
-            arma::mat Q = Base::motionModel_.Q(dt);
-            arma::mat L = arma::chol(Q, "lower");
-            arma::vec noise(kStateDim);
-            for (arma::uword d = 0; d < static_cast<arma::uword>(kStateDim); ++d) {
-                noise(d) = normal(rng_);
-            }
-            particles_.col(i) = x_pred + L * noise;
+        const arma::uword n = static_cast<arma::uword>(kStateDim);
+        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+            particles_.col(i) = Base::motionModel_.f(particles_.col(i), dt)
+                                 + L_Q * arma::randn(n);
         }
 
         // Update state estimate
@@ -266,25 +276,87 @@ private:
     template <typename Platform>
     void updateImpl(const arma::vec& z, const arma::mat& R,
                   const Platform& platform) {
-        // Update weights based on measurement likelihood
         auto isAngle = Base::measModel_.isAngularComponent();
 
-        for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
-            arma::vec z_pred = Base::measModel_.template h<MotionModel>(
-                particles_.col(i), platform);
-            arma::vec innov = z - z_pred;
+        if (proposal_ == Proposal::LocallyOptimal) {
+            // Fix 2: Apply LO proposal BEFORE weight update.
+            // Per-particle EKF update step to draw from the locally optimal proposal.
+            // P_prior is approximated from the current particle cloud covariance.
+            arma::mat P_prior = computeWeightedCovariance();
 
-            // Wrap innovation for angular components
-            for (size_t d = 0; d < isAngle.size(); ++d) {
-                if (isAngle[d]) {
-                    innov(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred(d));
+            const arma::uword n = static_cast<arma::uword>(kStateDim);
+            arma::mat I_n = arma::eye(n, n);
+
+            // Store pre-proposal log-weights for IS correction
+            arma::vec logW_prior = logWeights_;
+
+            for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+                arma::vec xi = particles_.col(i);
+
+                // EKF linearization at this particle
+                arma::mat H_i = Base::measModel_.template H<MotionModel>(xi, platform);
+                arma::mat S_i = H_i * P_prior * H_i.t() + R;
+                arma::mat K_i = arma::solve(S_i, H_i * P_prior).t();
+                arma::mat P_prop = (I_n - K_i * H_i) * P_prior;
+
+                // Proposal mean
+                arma::vec z_pred_i = Base::measModel_.template h<MotionModel>(xi, platform);
+                arma::vec innov_i = z - z_pred_i;
+                for (size_t d = 0; d < isAngle.size(); ++d) {
+                    if (isAngle[d]) {
+                        innov_i(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred_i(d));
+                    }
                 }
-            }
+                arma::vec x_prop_mean = xi + K_i * innov_i;
 
-            // Gaussian likelihood: p(z|x_i) = N(z; h(x_i), R)
-            arma::vec r_inv_innov = arma::solve(R, innov);
-            double log_likelihood = -0.5 * arma::dot(innov, r_inv_innov);
-            logWeights_(i) += log_likelihood;
+                // Ensure P_prop is symmetric and attempt Cholesky
+                P_prop = 0.5 * (P_prop + P_prop.t());
+                arma::mat L_prop;
+                bool chol_ok = arma::chol(L_prop, P_prop, "lower");
+                if (!chol_ok) {
+                    // Fallback: keep particle at proposal mean (degenerate case)
+                    particles_.col(i) = x_prop_mean;
+                } else {
+                    // Draw new particle from N(x_prop_mean, P_prop)
+                    particles_.col(i) = x_prop_mean + L_prop * arma::randn(n);
+                }
+
+                // Importance weight correction:
+                //   w_i = p(z|x_i) * p(x_i|x_i_prev) / q(x_i|x_i_prev, z)
+                // where q = N(x_prop_mean, P_prop) and p(x_i|x_i_prev) ~ N(xi_prior, P_prior)
+                // and p(z|x_i) ~ N(z; H*x_i, R) (Gaussian approximation).
+                //
+                // For the locally optimal proposal the weight reduces to:
+                //   w_i ∝ N(z; H_i * x_i_prior, S_i)
+                // (the predictive likelihood of the observation given the prior particle).
+                arma::vec innov_pred = z - z_pred_i;
+                for (size_t d = 0; d < isAngle.size(); ++d) {
+                    if (isAngle[d]) {
+                        innov_pred(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred_i(d));
+                    }
+                }
+                double log_w_i = -0.5 * arma::dot(innov_pred, arma::solve(S_i, innov_pred));
+                logWeights_(i) = logW_prior(i) + log_w_i;
+            }
+        } else {
+            // Bootstrap: weight update by likelihood only (prior as proposal)
+            for (arma::uword i = 0; i < static_cast<arma::uword>(numParticles_); ++i) {
+                arma::vec z_pred = Base::measModel_.template h<MotionModel>(
+                    particles_.col(i), platform);
+                arma::vec innov = z - z_pred;
+
+                // Wrap innovation for angular components
+                for (size_t d = 0; d < isAngle.size(); ++d) {
+                    if (isAngle[d]) {
+                        innov(d) = AngleWrap<double>(z(d)) - AngleWrap<double>(z_pred(d));
+                    }
+                }
+
+                // Gaussian likelihood: p(z|x_i) = N(z; h(x_i), R)
+                arma::vec r_inv_innov = arma::solve(R, innov);
+                double log_likelihood = -0.5 * arma::dot(innov, r_inv_innov);
+                logWeights_(i) += log_likelihood;
+            }
         }
 
         // Normalize weights
@@ -298,13 +370,11 @@ private:
         if (ess < resampleThreshold_) {
             systematicResample();
             if (regularize_) {
-                mcmcRegularization();
+                auto logLik = [&](const arma::vec& x) -> double {
+                    return logLikelihood(z, x, R, platform);
+                };
+                mcmcRegularization(logLik);
             }
-        }
-
-        // Apply locally optimal proposal if selected
-        if (proposal_ == Proposal::LocallyOptimal) {
-            locallyOptimalProposal(z, R, platform);
         }
 
         // Update state estimate

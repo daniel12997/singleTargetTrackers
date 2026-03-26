@@ -55,7 +55,7 @@ public:
     explicit BernoulliPF(const BernoulliPFParams<MotionModel>& params) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
         numParticles_ = params.numParticles;
-        resampleThreshold_ = params.resampleThreshold;
+        resampleThreshold_ = (params.resampleThreshold > 0) ? params.resampleThreshold : params.numParticles / 2;
         survivalProbability_ = params.survivalProbability;
         detectionProbability_ = params.detectionProbability;
         clutterDensity_ = params.clutterDensity;
