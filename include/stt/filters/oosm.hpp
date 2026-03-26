@@ -149,15 +149,23 @@ public:
         }
     }
 
-    // Forward update to base filter
+    // Forward update to base filter; also update most recent history entry with post-update state
     template <typename Platform>
     void update(const arma::vec& z, const arma::mat& R, const Platform& platform) {
         base_.update(z, R, platform);
+        if (!history_.empty()) {
+            history_.back().x_filtered = base_.getState();
+            history_.back().P_filtered = base_.getCovariance();
+        }
     }
 
-    // Forward update without platform
+    // Forward update without platform; also update most recent history entry with post-update state
     void update(const arma::vec& z, const arma::mat& R) {
         base_.update(z, R);
+        if (!history_.empty()) {
+            history_.back().x_filtered = base_.getState();
+            history_.back().P_filtered = base_.getCovariance();
+        }
     }
 
     // OOSM update: apply late measurement retroactively using ASD method (spec:L438-443)
@@ -223,7 +231,8 @@ public:
         // Propagate correction forward through all subsequent history entries (spec:L450)
         // propagateCorrection calls base_.setState(x_corrected, P_corrected) internally
         // to set the current-time state; do not overwrite it here.
-        propagateCorrection(static_cast<arma::uword>(history_idx), x_at_late, P_at_late);
+        propagateCorrection(static_cast<arma::uword>(history_idx), x_at_late, P_at_late,
+                            t_late);
     }
 
     // Forward sensor state accessors
@@ -255,15 +264,21 @@ private:
 
     // Propagate retroactive correction forward through history (spec:L450)
     // Multi-step cross-covariance: P_{l,k} = F_{l-1} * F_{l-2} * ... * F_k * P_{k|k}
+    // t_corrected: the exact time of x_corrected/P_corrected (may be sub-interval within start_idx)
     void propagateCorrection(arma::uword start_idx, arma::vec x_corrected,
-                             arma::mat P_corrected) {
-        // Starting from the corrected state at start_idx, forward predict through
+                             arma::mat P_corrected, double t_corrected) {
+        // Starting from the corrected state at t_corrected, forward predict through
         // all subsequent history entries to update the current state
 
         // Process each subsequent history entry
         for (arma::uword i = start_idx + 1; i < history_.size(); ++i) {
-            // Get dt for this step
-            double dt_step = history_[i].timestamp_next - history_[i].timestamp;
+            // For the first step, account for any sub-interval offset: the corrected
+            // state is at t_corrected (which may be partway through start_idx's interval),
+            // so the first dt goes from t_corrected to the end of start_idx's interval
+            // (= history_[start_idx].timestamp_next = history_[i].timestamp).
+            // For all subsequent steps, use the full interval width.
+            double t_from = (i == start_idx + 1) ? t_corrected : history_[i].timestamp;
+            double dt_step = history_[i].timestamp_next - t_from;
 
             if (dt_step > 1e-10) {
                 // Forward predict using transition matrices (spec:L450)
