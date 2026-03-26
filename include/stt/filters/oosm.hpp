@@ -320,7 +320,10 @@ private:
 
             if (dt_step > 1e-10) {
                 // Forward predict using transition matrices (spec:L450)
-                arma::mat F_step = history_[i].F;
+                // For sub-interval first step, recompute F at dt_step (stored F is for full interval)
+                arma::mat F_step = (i == start_idx + 1 && t_corrected > history_[i].timestamp + 1e-10)
+                    ? base_.motionModel_.F(x_corrected, dt_step)
+                    : history_[i].F;
                 arma::mat Q_step = base_.motionModel_.Q(dt_step);
 
                 x_corrected = base_.motionModel_.f(x_corrected, dt_step);
