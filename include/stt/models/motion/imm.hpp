@@ -78,10 +78,28 @@ struct is_ctrv : std::false_type {};
 
 // (CTRV specialization would be added in constant_turn_rate.hpp)
 
+// Helper: check if any model in a parameter pack is an AngleSpace model.
+// Uses recursive instantiation since C++11 has no fold expressions.
+template <typename... Ms>
+struct any_is_angle_space;
+
+template <>
+struct any_is_angle_space<> : std::false_type {};
+
+template <typename M, typename... Rest>
+struct any_is_angle_space<M, Rest...> {
+    static constexpr bool value =
+        (state_traits<M>::kIsAngleSpace != 0) || any_is_angle_space<Rest...>::value;
+};
+
 // IMM meta-motion-model
 template <typename... Models>
 struct IMM {
     static_assert(sizeof...(Models) > 0, "IMM requires at least one sub-model");
+    // AngleSpaceState + IMM is disallowed: IMM mixing in angle space is ill-defined
+    // due to the platform-relative coordinate system (spec:L82).
+    static_assert(!any_is_angle_space<Models...>::value,
+                  "IMM sub-models must not use AngleSpaceState (spec:L82)");
 
     // Number of sub-models - use enum for compile-time constant
     enum { kNumModels = sizeof...(Models) };

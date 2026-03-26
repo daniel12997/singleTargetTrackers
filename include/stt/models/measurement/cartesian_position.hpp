@@ -27,6 +27,10 @@ struct CartesianPosition {
 
     template <typename MotionModel, typename Platform>
     arma::vec h(const arma::vec& x, const Platform& /*platform*/) const {
+        // CartesianPosition is incompatible with AngleSpaceState: the state is in
+        // sensor-relative spherical coordinates, not Cartesian (spec:L741).
+        static_assert(state_traits<MotionModel>::kIsAngleSpace == 0,
+                      "CartesianPosition is incompatible with AngleSpaceState (spec:L741)");
         auto idx = state_traits<MotionModel>::positionIndices();
         arma::vec z(3);
         z(0) = x(idx[0]);
@@ -37,6 +41,8 @@ struct CartesianPosition {
 
     template <typename MotionModel, typename Platform>
     arma::mat H(const arma::vec& x, const Platform& /*platform*/) const {
+        static_assert(state_traits<MotionModel>::kIsAngleSpace == 0,
+                      "CartesianPosition is incompatible with AngleSpaceState (spec:L741)");
         const arma::uword n = x.n_rows;
         arma::mat Hmat = arma::zeros(3, n);
         auto idx = state_traits<MotionModel>::positionIndices();

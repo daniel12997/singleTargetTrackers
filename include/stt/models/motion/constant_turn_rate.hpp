@@ -23,13 +23,22 @@
 #pragma GCC diagnostic pop
 
 #include <cmath>
+#include <type_traits>
 
 namespace stt {
+
+// Forward declaration to enable the AngleSpaceState compatibility check below.
+struct AngleSpaceState;
 
 // CTRV: Tag is unused (CTRV is incompatible with AngleSpaceState, spec:L82)
 // but the template parameter is present for API uniformity.
 template <typename Tag = void>
 struct ConstantTurnRate3D {
+    // AngleSpaceState + CTRV is disallowed: both reparameterize the state away
+    // from Cartesian; combining them is ill-defined (spec:L82).
+    static_assert(!std::is_same<Tag, AngleSpaceState>::value,
+                  "ConstantTurnRate3D is incompatible with AngleSpaceState (spec:L82)");
+
     double q_v = 1.0;       // speed spectral density
     double q_ang = 0.01;    // heading and pitch angular spectral density
     double q_omega = 0.001; // turn rate spectral density

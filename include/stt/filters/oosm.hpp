@@ -41,14 +41,46 @@ struct OOSMHistoryEntry {
     arma::mat P_cross;            // Cross-covariance P_{k+1,k} for retrodiction
 };
 
-// Forward declaration of primary template (no implementation)
+// Helper trait for OOSM compatibility checks.
+// OOSM is incompatible with PF-family filters (spec:L452).
+template <typename T>
+struct is_pf_family : std::false_type {};
+
+// Forward declarations for PF-family types (defined in their own headers)
+template <typename, typename, typename> class PF;
+template <typename, typename, typename> class BernoulliPF;
+template <typename, typename, typename> class ParticleFlowFilter;
+
+template <typename M, typename Meas, typename P>
+struct is_pf_family<PF<M, Meas, P>> : std::true_type {};
+
+template <typename M, typename Meas, typename P>
+struct is_pf_family<BernoulliPF<M, Meas, P>> : std::true_type {};
+
+template <typename M, typename Meas, typename P>
+struct is_pf_family<ParticleFlowFilter<M, Meas, P>> : std::true_type {};
+
+// Forward declaration of primary template.
+// Static asserts provide informative diagnostics for unsupported filter types.
+// For valid EKF-based filters, the partial specialization below is selected.
 template <typename FilterType>
-class OOSM;
+class OOSM {
+    static_assert(!is_pf_family<FilterType>::value,
+                  "OOSM is incompatible with PF-family filters: "
+                  "rolling back particle distributions is unsupported (spec:L452)");
+    // Note: OOSM + IMM (e.g., OOSM<EKF<IMM<...>, ...>>) is also disallowed (spec:L452)
+    // but cannot be detected here at the primary template level. The caller must
+    // ensure the base filter does not use IMM as its motion model.
+};
 
 // OOSM wrapper template - specialization for EKF and other Kalman-family filters
 // OOSM<BaseFilter> wraps a base filter and adds out-of-sequence measurement handling
 template <typename MotionModel, typename MeasurementModel, typename PlatformPolicy>
 class OOSM<EKF<MotionModel, MeasurementModel, PlatformPolicy>> {
+    // OOSM + IMM is disallowed: rolling back model probabilities is unsupported (spec:L452).
+    static_assert(!is_imm<MotionModel>::value,
+                  "OOSM<EKF<IMM<...>, ...>> is disallowed: "
+                  "rolling back IMM model probabilities is unsupported (spec:L452)");
 public:
     using MotionModelType = MotionModel;
     using MeasurementModelType = MeasurementModel;
@@ -218,7 +250,7 @@ public:
 
         arma::vec innovation = z_late - z_pred;
         arma::mat S = H * P_at_late * H.t() + R_late;
-        arma::mat K = P_at_late * H.t() * arma::inv(S);
+        arma::mat K = arma::solve(S, H * P_at_late).t();
 
         arma::vec dx = K * innovation;
         x_at_late += dx;

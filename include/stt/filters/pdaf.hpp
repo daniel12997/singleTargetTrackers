@@ -29,17 +29,35 @@
 
 namespace stt {
 
-// Helper: Compute chi-squared CDF approximation
-// P(X <= x) where X ~ chi-squared(k)
+// Helper: Regularized lower incomplete gamma function P(a, x) = gamma(a,x)/Gamma(a).
+// Uses the series expansion: P(a,x) = exp(-x)*x^a * sum_{n=0}^inf x^n / Gamma(a+n+1)
+// Converges well for x < a+1. For larger x, a continued fraction expansion would
+// be preferred, but the series with sufficient terms is adequate for gate thresholds.
+inline double regularized_gamma_lower(double a, double x) {
+    if (x <= 0.0) return 0.0;
+    // Series expansion: P(a,x) = e^{-x} * sum_{n=0}^inf x^{a+n} / Gamma(a+n+1)
+    //                          = e^{-x} * x^a / Gamma(a) * sum_{n=0}^inf x^n / (a*(a+1)*...*(a+n))
+    const int kMaxIter = 200;
+    const double kTol = 1e-12;
+    double term = 1.0 / a;  // n=0 term: 1/a
+    double sum = term;
+    double ap = a;
+    for (int n = 1; n < kMaxIter; ++n) {
+        ap += 1.0;
+        term *= x / ap;
+        sum += term;
+        if (term < kTol * sum) break;
+    }
+    return std::exp(-x + a * std::log(x) - std::lgamma(a)) * sum;
+}
+
+// Helper: Compute chi-squared CDF P(X <= x) where X ~ chi-squared(k).
+// Uses the regularized lower incomplete gamma function: P(X<=x, k) = P(k/2, x/2).
+// This is accurate for small k (e.g., k=2,3) unlike the normal approximation.
 inline double chi2_cdf(double x, int k) {
     if (x <= 0.0) return 0.0;
-    if (x > 200.0) return 1.0;
-
-    // Use normal approximation: chi-squared(k) ~ N(k, 2k) for large k
-    double mean = static_cast<double>(k);
-    double var = 2.0 * static_cast<double>(k);
-    double z = (x - mean) / std::sqrt(var);
-    return 0.5 * (1.0 + std::erf(z / std::sqrt(2.0)));
+    if (x > 1000.0) return 1.0;
+    return regularized_gamma_lower(static_cast<double>(k) * 0.5, x * 0.5);
 }
 
 // Specialization for EKF (most common case)
@@ -181,6 +199,15 @@ public:
 
         // Compute normalized association probabilities (spec:L426-427)
         double sum_denom = sum_e + b_0;
+
+        // Guard against division by zero: occurs when detectionProbability==0 and
+        // all likelihoods are negligible (e.g., all candidates far from prediction).
+        if (sum_denom < 1e-300) {
+            // All candidates have negligible likelihood and detection is disabled;
+            // treat as missed detection — state and covariance unchanged.
+            return;
+        }
+
         std::vector<double> beta_vals;
         for (double e_i : e_vals) {
             beta_vals.push_back(e_i / sum_denom);
@@ -223,9 +250,15 @@ public:
         // Update base filter state and covariance
         baseFilter_.setState(x_updated, P_updated);
 
-        // Set innovation for diagnostics
+        // Set innovation for diagnostics (spec:L418)
         baseFilter_.innovation_ = innovation_combined;
-        baseFilter_.S_ = S;
+
+        // Set combined innovation covariance including spread-of-means (spec:L418).
+        // S_combined = S + sum_i(beta_i * nu_i * nu_i^T) - innovation_combined * innovation_combined^T
+        // The second term (P_spread_arg) was already computed above.
+        arma::mat S_combined = S + P_spread_arg;
+        S_combined = (S_combined + S_combined.t()) / 2.0;  // enforce symmetry
+        baseFilter_.S_ = S_combined;
     }
 
     // PDA update with default platform
