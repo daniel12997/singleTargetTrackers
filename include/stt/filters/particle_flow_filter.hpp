@@ -93,7 +93,11 @@ public:
         Base::enforceSymmetry(Base::P_);
 
         // Initialize particles by drawing from N(x, P) (spec:L232)
-        arma::mat L = arma::chol(Base::P_, "lower");
+        arma::mat L = arma::mat(Base::kStateDim, Base::kStateDim);
+        bool chol_ok = arma::chol(L, Base::P_, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("ParticleFlowFilter: Cholesky failed in setState — matrix not positive definite");
+        }
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec noise = arma::randn(Base::kStateDim);
             particles_.col(i) = x + L * noise;
@@ -144,6 +148,7 @@ public:
     // Get effective sample size (all particles have weight 1/N, so ESS = N)
     double getESS() const {
         double sum_sq = arma::sum(weights_ % weights_);
+        if (sum_sq <= 0.0) return 0.0;
         return 1.0 / sum_sq;
     }
 
@@ -207,7 +212,10 @@ private:
         // Hoist Q and Cholesky factorization outside the particle loop
         arma::mat Q = Base::motionModel_.Q(dt);
         arma::mat L = arma::mat(Base::kStateDim, Base::kStateDim);
-        arma::chol(L, Q, "lower");
+        bool chol_ok = arma::chol(L, Q, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("ParticleFlowFilter: Cholesky failed in predictImpl — matrix not positive definite");
+        }
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
             // Add process noise
@@ -303,6 +311,9 @@ private:
         arma::vec innovation = z - h_x;
 
         for (arma::uword step = 0; step < numFlowSteps_; ++step) {
+            // Midpoint-rule Euler step: evaluate A(lambda) and b(lambda) at the midpoint
+            // of each interval. This is more accurate than left-endpoint Euler.
+            // The final lambda = 1 - 0.5/numFlowSteps, which converges to 1 as steps increase.
             double lambda = delta_lambda * (0.5 + static_cast<double>(step));
 
             // Compute M(lambda) = (lambda * H * P_bar * H^T + R)^{-1}
@@ -343,6 +354,9 @@ private:
         arma::mat R_inv_H = arma::solve(R, H);
 
         for (arma::uword step = 0; step < numFlowSteps_; ++step) {
+            // Midpoint-rule Euler step: evaluate A(lambda) and b(lambda) at the midpoint
+            // of each interval. This is more accurate than left-endpoint Euler.
+            // The final lambda = 1 - 0.5/numFlowSteps, which converges to 1 as steps increase.
             double lambda = delta_lambda * (0.5 + static_cast<double>(step));
 
             // Compute M(lambda) = (lambda * H * P_bar * H^T + R)^{-1}
@@ -369,7 +383,10 @@ private:
 
             // Cholesky factor for diffusion
             arma::mat L_diff = arma::mat(Base::kStateDim, Base::kStateDim);
-            arma::chol(L_diff, Q_flow, "lower");
+            bool chol_ok = arma::chol(L_diff, Q_flow, "lower");
+            if (!chol_ok) {
+                throw std::runtime_error("ParticleFlowFilter: Cholesky failed in applyGromovStochasticFlow — matrix not positive definite");
+            }
 
             // Euler-Maruyama step for each particle
             for (arma::uword i = 0; i < numParticles_; ++i) {
