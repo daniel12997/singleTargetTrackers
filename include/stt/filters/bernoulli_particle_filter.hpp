@@ -10,8 +10,8 @@
 // existence probability.
 //
 // References:
-//   Mahler, R. P. (2004) "Statistical Multisource-Multitarget Information Fusion"
-//   Tobias, M. & Lanterman, A. D. (2004) "Probability hypothesis density...
+//   Ristic, Vo & Clark (2012) "A Tutorial on Bernoulli Filters: Theory, Implementation
+//     and Applications" IEEE Trans. Signal Processing, 60(7), 3406-3430 (spec:L1082)
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/augmented_state.hpp>
@@ -242,6 +242,8 @@ private:
     // Standard predict (non-AugmentedState)
     template <typename Platform>
     void predictImpl_AugmentedState(double dt, const Platform& /*platform*/, std::false_type) {
+        // Cache state for state-dependent motion models
+        Base::motionModel_.cacheState(Base::x_);
         // Propagate each particle through motion model + process noise (spec:L228)
         arma::mat Q = Base::motionModel_.Q(dt);
         arma::mat L_Q = arma::chol(Q, "lower");
@@ -266,6 +268,8 @@ private:
         const int targetDim = Base::kStateDim;
         const int augDim = PlatformPolicy::kAugDim;
 
+        // Cache state for state-dependent motion models
+        Base::motionModel_.cacheState(Base::x_);
         arma::mat Q = Base::motionModel_.Q(dt);
         arma::mat L_Q = arma::chol(Q, "lower");
 
@@ -296,14 +300,13 @@ private:
                                    const Platform& platform, std::false_type) {
         // Compute likelihood for each particle: p(z | x_i) = N(z; h(x_i), R) (spec:L359)
         arma::vec likelihoods(numParticles_);
-        double sum_likelihood = 0.0;
+        auto isAngle = Base::measModel_.isAngularComponent();
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec z_pred = Base::measModel_.template h<MotionModel>(particles_.col(i), platform);
             arma::vec innovation = z - z_pred;
 
             // Apply angle wrapping for angular components (spec:L728)
-            auto isAngle = Base::measModel_.isAngularComponent();
             for (size_t j = 0; j < isAngle.size(); ++j) {
                 if (isAngle[j]) {
                     innovation(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(z_pred(j));
@@ -314,7 +317,6 @@ private:
             double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
             double likelihood = std::exp(-0.5 * mahal_sq) / std::sqrt(std::pow(2.0 * M_PI, Base::kMeasDim) * arma::det(R));
             likelihoods(i) = likelihood;
-            sum_likelihood += likelihoods(i);
         }
 
         // Compute spatial likelihood L = sum_i w_i * p(z | x_i) (spec:L359)
@@ -360,19 +362,22 @@ private:
     void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
                                    const Platform& platform, std::true_type) {
         const int targetDim = Base::kStateDim;
+        const int augDim = PlatformPolicy::kAugDim;
 
         // On first update, initialize sensor state with platform position (spec:L185)
         if (!sensorInitialized_) {
             const arma::uword sensorStart = static_cast<arma::uword>(targetDim);
+            arma::mat L_cov = arma::chol(initialSensorCov_, "lower");
             for (arma::uword i = 0; i < numParticles_; ++i) {
-                particles_.submat(sensorStart, i, sensorStart + 2, i) = platform.position;
+                arma::vec noise = L_cov * arma::randn(augDim);
+                particles_.submat(sensorStart, i, sensorStart + augDim - 1, i) = platform.position + noise;
             }
             sensorInitialized_ = true;
         }
 
         // Compute likelihood for each particle
         arma::vec likelihoods(numParticles_);
-        double sum_likelihood = 0.0;
+        auto isAngle = Base::measModel_.isAngularComponent();
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec x_target = particles_.submat(0, i, targetDim - 1, i);
@@ -380,7 +385,6 @@ private:
             arma::vec innovation = z - z_pred;
 
             // Apply angle wrapping
-            auto isAngle = Base::measModel_.isAngularComponent();
             for (size_t j = 0; j < isAngle.size(); ++j) {
                 if (isAngle[j]) {
                     innovation(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(z_pred(j));
@@ -391,7 +395,6 @@ private:
             double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
             double likelihood = std::exp(-0.5 * mahal_sq) / std::sqrt(std::pow(2.0 * M_PI, Base::kMeasDim) * arma::det(R));
             likelihoods(i) = likelihood;
-            sum_likelihood += likelihoods(i);
         }
 
         // Compute spatial likelihood
