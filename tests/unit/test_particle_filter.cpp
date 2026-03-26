@@ -4,8 +4,11 @@
 #include <stt/models/measurement/cartesian_position.hpp>
 #include <stt/frames/ned.hpp>
 #include <stt/platform/truth_platform.hpp>
+#include <stt/platform/augmented_state.hpp>
+#include <stt/platform/covariance_platform.hpp>
 #include <gtest/gtest.h>
 #include <armadillo>
+#include <cmath>
 
 using namespace stt;
 
@@ -159,4 +162,67 @@ TEST(ParticleFilterTest, MCMCRegularization) {
 
     // MCMC should prevent sample impoverishment — ESS should be higher
     EXPECT_GT(tracker.getESS(), 5.0);
+}
+
+TEST(ParticleFilterTest, AugmentedStateBasic) {
+    PFParams<ConstantVelocity3D<>> params;
+    params.q = 1.0;
+    params.numParticles = 500;
+    params.initialSensorCov = arma::eye(3, 3) * 100.0;
+
+    PF<ConstantVelocity3D<>, AzElRange<NED>, AugmentedState<3>> tracker(params);
+
+    arma::vec x0 = {5000, 3000, -1000, 10, 5, -2};
+    tracker.setState(x0, arma::eye(6, 6) * 500.0);
+
+    // Predict should work
+    tracker.predict(1.0);
+    EXPECT_TRUE(tracker.getState().is_finite());
+
+    // Compute measurement from current state estimate
+    arma::vec x = tracker.getState();
+    double r = arma::norm(x.subvec(0, 2));
+    double az = std::atan2(x(1), x(0));
+    double el = std::atan2(-x(2), std::sqrt(x(0)*x(0) + x(1)*x(1)));
+    arma::mat R = arma::diagmat(arma::vec({0.001, 0.001, 10.0}));
+
+    // Use CovariancePlatform<AugmentedState<3>> for update
+    CovariancePlatform<AugmentedState<3>> platform({100, 200, -50}, {0, 0, 0},
+                                                   arma::eye(3, 3) * 25.0);
+    tracker.update({az, el, r}, R, platform);
+
+    EXPECT_TRUE(tracker.getState().is_finite());
+    EXPECT_GT(tracker.getESS(), 1.0);
+}
+
+TEST(ParticleFilterTest, AugmentedStateMultipleUpdates) {
+    // Verify predict-update cycle works repeatedly without corrupting state dimensions
+    PFParams<ConstantVelocity3D<>> params;
+    params.q = 1.0;
+    params.numParticles = 300;
+    params.initialSensorCov = arma::eye(3, 3) * 100.0;
+
+    PF<ConstantVelocity3D<>, AzElRange<NED>, AugmentedState<3>> tracker(params);
+    tracker.setState({5000, 3000, -1000, 10, 5, -2}, arma::eye(6, 6) * 500.0);
+
+    CovariancePlatform<AugmentedState<3>> platform({100, 200, -50}, {0, 0, 0},
+                                                   arma::eye(3, 3) * 25.0);
+    arma::mat R = arma::diagmat(arma::vec({0.001, 0.001, 10.0}));
+    arma::arma_rng::set_seed(42);
+
+    for (arma::uword k = 0; k < 5; ++k) {
+        tracker.predict(1.0);
+        EXPECT_TRUE(tracker.getState().is_finite());
+
+        arma::vec x = tracker.getState();
+        double r = arma::norm(x.subvec(0, 2));
+        double az = std::atan2(x(1), x(0));
+        double el = std::atan2(-x(2), std::sqrt(x(0)*x(0) + x(1)*x(1)));
+        tracker.update({az, el, r}, R, platform);
+        EXPECT_TRUE(tracker.getState().is_finite());
+        EXPECT_GT(tracker.getESS(), 1.0);
+    }
+
+    // getState() returns target-only (6-state)
+    EXPECT_EQ(tracker.getState().n_rows, 6u);
 }

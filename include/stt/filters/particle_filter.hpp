@@ -256,8 +256,7 @@ private:
         particles_ = resampled;
         weights_.fill(1.0 / static_cast<double>(numParticles_));
         logWeights_.fill(std::log(1.0 / static_cast<double>(numParticles_)));
-        // Update Base::x_ to reflect the new weighted mean after resampling
-        Base::x_ = computeWeightedMean();
+        // Callers are responsible for syncing Base::x_ after resampling
     }
 
     // Helper: log-likelihood of observation z given particle x under Gaussian N(h(x), R)
@@ -340,7 +339,6 @@ private:
     template <typename Platform>
     void predictImpl_dispatch(double dt, const Platform& /*platform*/, std::true_type) {
         const arma::uword targetDim = static_cast<arma::uword>(kStateDim);
-        const arma::uword augDim = PlatformPolicy::kAugDim;
 
         // Cache only target portion for motion model
         Base::motionModel_.cacheState(Base::x_.subvec(0, targetDim - 1));
@@ -531,10 +529,17 @@ private:
         if (!sensorInitialized_) {
             const arma::uword sensorStart = static_cast<arma::uword>(targetDim);
             const arma::uword augDim_uw = static_cast<arma::uword>(augDim);
-            arma::mat L_cov = arma::chol(initialSensorCov_, "lower");
+            arma::mat L_cov;
+            bool chol_ok = arma::chol(L_cov, initialSensorCov_, "lower");
+            if (!chol_ok) {
+                throw std::runtime_error("PF: initialSensorCov is not positive definite");
+            }
             for (arma::uword i = 0; i < numParticles_; ++i) {
-                particles_.submat(sensorStart, i, sensorStart + augDim_uw - 1, i) =
-                    platform.position + L_cov * arma::randn<arma::vec>(augDim_uw);
+                arma::vec sensor_init(augDim_uw, arma::fill::zeros);
+                sensor_init.subvec(0, 2) = platform.position;  // position portion
+                // velocity portion stays zero (AugmentedState<6>)
+                arma::vec noise = L_cov * arma::randn<arma::vec>(augDim_uw);
+                particles_.submat(sensorStart, i, sensorStart + augDim_uw - 1, i) = sensor_init + noise;
             }
             sensorInitialized_ = true;
         }
@@ -616,11 +621,30 @@ private:
             }
         }
 
-        // Update state estimate (only target part)
+        // Update state estimate (only target part), with circular averaging for angular states
         arma::uword targetDim_uw = static_cast<arma::uword>(targetDim);
+        arma::uword augDim_uw2 = static_cast<arma::uword>(augDim);
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
         arma::vec target_mean = particles_.submat(0, 0, targetDim_uw - 1, numParticles_ - 1) * weights_;
-        arma::vec sensor_state = Base::x_.subvec(static_cast<arma::uword>(targetDim), Base::x_.n_rows - 1);
-        Base::x_ = arma::join_vert(target_mean, sensor_state);
+
+        // Override angular dimensions with circular mean
+        for (arma::uword idx : angIdx) {
+            double sinSum = 0.0, cosSum = 0.0;
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                sinSum += weights_(i) * std::sin(particles_(idx, i));
+                cosSum += weights_(i) * std::cos(particles_(idx, i));
+            }
+            double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+            if (resultant > 1e-10) {
+                target_mean(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
+
+        // Compute sensor mean from particles (not from stale Base::x_)
+        arma::vec sensor_mean = particles_.submat(targetDim_uw, 0,
+                                                  targetDim_uw + augDim_uw2 - 1,
+                                                  numParticles_ - 1) * weights_;
+        Base::x_ = arma::join_vert(target_mean, sensor_mean);
 
         // Update covariance for target part
         arma::mat target_particles = particles_.submat(0, 0, targetDim_uw - 1, numParticles_ - 1);
