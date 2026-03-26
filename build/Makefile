@@ -406,6 +406,123 @@ test_particle_flow/fast:
 .PHONY : test_particle_flow/fast
 
 #=============================================================================
+# Target rules for targets named test_pdaf
+
+# Build rule for target.
+test_pdaf: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_pdaf
+.PHONY : test_pdaf
+
+# fast build rule for target.
+test_pdaf/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf.dir/build.make tests/CMakeFiles/test_pdaf.dir/build
+.PHONY : test_pdaf/fast
+
+#=============================================================================
+# Target rules for targets named test_pdaf_clutter
+
+# Build rule for target.
+test_pdaf_clutter: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_pdaf_clutter
+.PHONY : test_pdaf_clutter
+
+# fast build rule for target.
+test_pdaf_clutter/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf_clutter.dir/build.make tests/CMakeFiles/test_pdaf_clutter.dir/build
+.PHONY : test_pdaf_clutter/fast
+
+#=============================================================================
+# Target rules for targets named test_oosm
+
+# Build rule for target.
+test_oosm: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_oosm
+.PHONY : test_oosm
+
+# fast build rule for target.
+test_oosm/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm.dir/build.make tests/CMakeFiles/test_oosm.dir/build
+.PHONY : test_oosm/fast
+
+#=============================================================================
+# Target rules for targets named test_oosm_delayed
+
+# Build rule for target.
+test_oosm_delayed: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_oosm_delayed
+.PHONY : test_oosm_delayed
+
+# fast build rule for target.
+test_oosm_delayed/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm_delayed.dir/build.make tests/CMakeFiles/test_oosm_delayed.dir/build
+.PHONY : test_oosm_delayed/fast
+
+#=============================================================================
+# Target rules for targets named test_ukf_imm_azel_ecef
+
+# Build rule for target.
+test_ukf_imm_azel_ecef: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_ukf_imm_azel_ecef
+.PHONY : test_ukf_imm_azel_ecef
+
+# fast build rule for target.
+test_ukf_imm_azel_ecef/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/build.make tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/build
+.PHONY : test_ukf_imm_azel_ecef/fast
+
+#=============================================================================
+# Target rules for targets named test_smoothers
+
+# Build rule for target.
+test_smoothers: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_smoothers
+.PHONY : test_smoothers
+
+# fast build rule for target.
+test_smoothers/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoothers.dir/build.make tests/CMakeFiles/test_smoothers.dir/build
+.PHONY : test_smoothers/fast
+
+#=============================================================================
+# Target rules for targets named test_smoother_rts
+
+# Build rule for target.
+test_smoother_rts: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_smoother_rts
+.PHONY : test_smoother_rts
+
+# fast build rule for target.
+test_smoother_rts/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoother_rts.dir/build.make tests/CMakeFiles/test_smoother_rts.dir/build
+.PHONY : test_smoother_rts/fast
+
+#=============================================================================
+# Target rules for targets named test_covariance_intersection
+
+# Build rule for target.
+test_covariance_intersection: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_covariance_intersection
+.PHONY : test_covariance_intersection
+
+# fast build rule for target.
+test_covariance_intersection/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_covariance_intersection.dir/build.make tests/CMakeFiles/test_covariance_intersection.dir/build
+.PHONY : test_covariance_intersection/fast
+
+#=============================================================================
+# Target rules for targets named test_benchmark
+
+# Build rule for target.
+test_benchmark: cmake_check_build_system
+	$(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 test_benchmark
+.PHONY : test_benchmark
+
+# fast build rule for target.
+test_benchmark/fast:
+	$(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_benchmark.dir/build.make tests/CMakeFiles/test_benchmark.dir/build
+.PHONY : test_benchmark/fast
+
+#=============================================================================
 # Target rules for targets named gmock
 
 # Build rule for target.
@@ -476,8 +593,10 @@ help:
 	@echo "... gtest"
 	@echo "... gtest_main"
 	@echo "... test_angle_wrap"
+	@echo "... test_benchmark"
 	@echo "... test_bernoulli_pf"
 	@echo "... test_ckf"
+	@echo "... test_covariance_intersection"
 	@echo "... test_ekf"
 	@echo "... test_ekf_cv_azelr_ned"
 	@echo "... test_iekf"
@@ -485,13 +604,20 @@ help:
 	@echo "... test_kalman_filter"
 	@echo "... test_measurement_models"
 	@echo "... test_motion_models"
+	@echo "... test_oosm"
+	@echo "... test_oosm_delayed"
 	@echo "... test_particle_filter"
 	@echo "... test_particle_flow"
+	@echo "... test_pdaf"
+	@echo "... test_pdaf_clutter"
 	@echo "... test_platform_covariance"
 	@echo "... test_schmidt_kf"
+	@echo "... test_smoother_rts"
+	@echo "... test_smoothers"
 	@echo "... test_sqrt_filters"
 	@echo "... test_transforms"
 	@echo "... test_ukf"
+	@echo "... test_ukf_imm_azel_ecef"
 .PHONY : help
 
 

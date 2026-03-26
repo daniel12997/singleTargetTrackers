@@ -873,6 +873,10 @@ tests/CMakeFiles/test_measurement_models.dir/unit/test_measurement_models.cpp.o:
  /home/parker/repos/singleTargetTrackers/include/stt/models/measurement/azimuth_elevation_range_range_rate.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/measurement/variable_measurement.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/constant_velocity.hpp \
+ /home/parker/repos/singleTargetTrackers/include/stt/models/motion/angle_space_state.hpp \
+ /home/parker/repos/singleTargetTrackers/include/stt/models/motion/constant_acceleration.hpp \
+ /home/parker/repos/singleTargetTrackers/include/stt/models/motion/singer_acceleration.hpp \
+ /home/parker/repos/singleTargetTrackers/include/stt/models/motion/ornstein_uhlenbeck.hpp \
  /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/include/gtest/gtest.h \
  /usr/include/c++/15.2.1/iomanip /usr/include/c++/15.2.1/locale \
  /usr/include/c++/15.2.1/bits/locale_facets_nonio.h \

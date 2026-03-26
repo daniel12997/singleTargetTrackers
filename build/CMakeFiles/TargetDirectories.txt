@@ -30,6 +30,15 @@
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_particle_filter.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_bernoulli_pf.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_particle_flow.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_pdaf.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_pdaf_clutter.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_oosm.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_oosm_delayed.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_ukf_imm_azel_ecef.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_smoothers.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_smoother_rts.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_covariance_intersection.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_benchmark.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/edit_cache.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/rebuild_cache.dir

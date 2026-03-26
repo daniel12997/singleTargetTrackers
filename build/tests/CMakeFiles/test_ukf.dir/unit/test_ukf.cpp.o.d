@@ -857,6 +857,7 @@ tests/CMakeFiles/test_ukf.dir/unit/test_ukf.cpp.o: \
  /home/parker/repos/singleTargetTrackers/include/stt/utils/angle_wrap.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/state_traits.hpp \
  /usr/include/c++/15.2.1/array /usr/include/c++/15.2.1/compare \
+ /home/parker/repos/singleTargetTrackers/include/stt/smoothers/track_history.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/constant_velocity.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/constant_turn_rate.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/measurement/azimuth_elevation_range.hpp \

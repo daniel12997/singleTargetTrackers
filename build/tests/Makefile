@@ -409,6 +409,132 @@ test_particle_flow/fast:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_particle_flow.dir/build.make tests/CMakeFiles/test_particle_flow.dir/build
 .PHONY : test_particle_flow/fast
 
+# Convenience name for target.
+tests/CMakeFiles/test_pdaf.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_pdaf.dir/rule
+.PHONY : tests/CMakeFiles/test_pdaf.dir/rule
+
+# Convenience name for target.
+test_pdaf: tests/CMakeFiles/test_pdaf.dir/rule
+.PHONY : test_pdaf
+
+# fast build rule for target.
+test_pdaf/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf.dir/build.make tests/CMakeFiles/test_pdaf.dir/build
+.PHONY : test_pdaf/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_pdaf_clutter.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_pdaf_clutter.dir/rule
+.PHONY : tests/CMakeFiles/test_pdaf_clutter.dir/rule
+
+# Convenience name for target.
+test_pdaf_clutter: tests/CMakeFiles/test_pdaf_clutter.dir/rule
+.PHONY : test_pdaf_clutter
+
+# fast build rule for target.
+test_pdaf_clutter/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf_clutter.dir/build.make tests/CMakeFiles/test_pdaf_clutter.dir/build
+.PHONY : test_pdaf_clutter/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_oosm.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_oosm.dir/rule
+.PHONY : tests/CMakeFiles/test_oosm.dir/rule
+
+# Convenience name for target.
+test_oosm: tests/CMakeFiles/test_oosm.dir/rule
+.PHONY : test_oosm
+
+# fast build rule for target.
+test_oosm/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm.dir/build.make tests/CMakeFiles/test_oosm.dir/build
+.PHONY : test_oosm/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_oosm_delayed.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_oosm_delayed.dir/rule
+.PHONY : tests/CMakeFiles/test_oosm_delayed.dir/rule
+
+# Convenience name for target.
+test_oosm_delayed: tests/CMakeFiles/test_oosm_delayed.dir/rule
+.PHONY : test_oosm_delayed
+
+# fast build rule for target.
+test_oosm_delayed/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm_delayed.dir/build.make tests/CMakeFiles/test_oosm_delayed.dir/build
+.PHONY : test_oosm_delayed/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/rule
+.PHONY : tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/rule
+
+# Convenience name for target.
+test_ukf_imm_azel_ecef: tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/rule
+.PHONY : test_ukf_imm_azel_ecef
+
+# fast build rule for target.
+test_ukf_imm_azel_ecef/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/build.make tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/build
+.PHONY : test_ukf_imm_azel_ecef/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_smoothers.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_smoothers.dir/rule
+.PHONY : tests/CMakeFiles/test_smoothers.dir/rule
+
+# Convenience name for target.
+test_smoothers: tests/CMakeFiles/test_smoothers.dir/rule
+.PHONY : test_smoothers
+
+# fast build rule for target.
+test_smoothers/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoothers.dir/build.make tests/CMakeFiles/test_smoothers.dir/build
+.PHONY : test_smoothers/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_smoother_rts.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_smoother_rts.dir/rule
+.PHONY : tests/CMakeFiles/test_smoother_rts.dir/rule
+
+# Convenience name for target.
+test_smoother_rts: tests/CMakeFiles/test_smoother_rts.dir/rule
+.PHONY : test_smoother_rts
+
+# fast build rule for target.
+test_smoother_rts/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoother_rts.dir/build.make tests/CMakeFiles/test_smoother_rts.dir/build
+.PHONY : test_smoother_rts/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_covariance_intersection.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_covariance_intersection.dir/rule
+.PHONY : tests/CMakeFiles/test_covariance_intersection.dir/rule
+
+# Convenience name for target.
+test_covariance_intersection: tests/CMakeFiles/test_covariance_intersection.dir/rule
+.PHONY : test_covariance_intersection
+
+# fast build rule for target.
+test_covariance_intersection/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_covariance_intersection.dir/build.make tests/CMakeFiles/test_covariance_intersection.dir/build
+.PHONY : test_covariance_intersection/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_benchmark.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_benchmark.dir/rule
+.PHONY : tests/CMakeFiles/test_benchmark.dir/rule
+
+# Convenience name for target.
+test_benchmark: tests/CMakeFiles/test_benchmark.dir/rule
+.PHONY : test_benchmark
+
+# fast build rule for target.
+test_benchmark/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_benchmark.dir/build.make tests/CMakeFiles/test_benchmark.dir/build
+.PHONY : test_benchmark/fast
+
 integration/test_ekf_cv_azelr_ned.o: integration/test_ekf_cv_azelr_ned.cpp.o
 .PHONY : integration/test_ekf_cv_azelr_ned.o
 
@@ -432,6 +558,54 @@ integration/test_ekf_cv_azelr_ned.s: integration/test_ekf_cv_azelr_ned.cpp.s
 integration/test_ekf_cv_azelr_ned.cpp.s:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_ekf_cv_azelr_ned.dir/build.make tests/CMakeFiles/test_ekf_cv_azelr_ned.dir/integration/test_ekf_cv_azelr_ned.cpp.s
 .PHONY : integration/test_ekf_cv_azelr_ned.cpp.s
+
+integration/test_oosm_delayed.o: integration/test_oosm_delayed.cpp.o
+.PHONY : integration/test_oosm_delayed.o
+
+# target to build an object file
+integration/test_oosm_delayed.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm_delayed.dir/build.make tests/CMakeFiles/test_oosm_delayed.dir/integration/test_oosm_delayed.cpp.o
+.PHONY : integration/test_oosm_delayed.cpp.o
+
+integration/test_oosm_delayed.i: integration/test_oosm_delayed.cpp.i
+.PHONY : integration/test_oosm_delayed.i
+
+# target to preprocess a source file
+integration/test_oosm_delayed.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm_delayed.dir/build.make tests/CMakeFiles/test_oosm_delayed.dir/integration/test_oosm_delayed.cpp.i
+.PHONY : integration/test_oosm_delayed.cpp.i
+
+integration/test_oosm_delayed.s: integration/test_oosm_delayed.cpp.s
+.PHONY : integration/test_oosm_delayed.s
+
+# target to generate assembly for a file
+integration/test_oosm_delayed.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm_delayed.dir/build.make tests/CMakeFiles/test_oosm_delayed.dir/integration/test_oosm_delayed.cpp.s
+.PHONY : integration/test_oosm_delayed.cpp.s
+
+integration/test_pdaf_clutter.o: integration/test_pdaf_clutter.cpp.o
+.PHONY : integration/test_pdaf_clutter.o
+
+# target to build an object file
+integration/test_pdaf_clutter.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf_clutter.dir/build.make tests/CMakeFiles/test_pdaf_clutter.dir/integration/test_pdaf_clutter.cpp.o
+.PHONY : integration/test_pdaf_clutter.cpp.o
+
+integration/test_pdaf_clutter.i: integration/test_pdaf_clutter.cpp.i
+.PHONY : integration/test_pdaf_clutter.i
+
+# target to preprocess a source file
+integration/test_pdaf_clutter.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf_clutter.dir/build.make tests/CMakeFiles/test_pdaf_clutter.dir/integration/test_pdaf_clutter.cpp.i
+.PHONY : integration/test_pdaf_clutter.cpp.i
+
+integration/test_pdaf_clutter.s: integration/test_pdaf_clutter.cpp.s
+.PHONY : integration/test_pdaf_clutter.s
+
+# target to generate assembly for a file
+integration/test_pdaf_clutter.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf_clutter.dir/build.make tests/CMakeFiles/test_pdaf_clutter.dir/integration/test_pdaf_clutter.cpp.s
+.PHONY : integration/test_pdaf_clutter.cpp.s
 
 integration/test_platform_covariance.o: integration/test_platform_covariance.cpp.o
 .PHONY : integration/test_platform_covariance.o
@@ -457,6 +631,54 @@ integration/test_platform_covariance.cpp.s:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_platform_covariance.dir/build.make tests/CMakeFiles/test_platform_covariance.dir/integration/test_platform_covariance.cpp.s
 .PHONY : integration/test_platform_covariance.cpp.s
 
+integration/test_smoother_rts.o: integration/test_smoother_rts.cpp.o
+.PHONY : integration/test_smoother_rts.o
+
+# target to build an object file
+integration/test_smoother_rts.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoother_rts.dir/build.make tests/CMakeFiles/test_smoother_rts.dir/integration/test_smoother_rts.cpp.o
+.PHONY : integration/test_smoother_rts.cpp.o
+
+integration/test_smoother_rts.i: integration/test_smoother_rts.cpp.i
+.PHONY : integration/test_smoother_rts.i
+
+# target to preprocess a source file
+integration/test_smoother_rts.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoother_rts.dir/build.make tests/CMakeFiles/test_smoother_rts.dir/integration/test_smoother_rts.cpp.i
+.PHONY : integration/test_smoother_rts.cpp.i
+
+integration/test_smoother_rts.s: integration/test_smoother_rts.cpp.s
+.PHONY : integration/test_smoother_rts.s
+
+# target to generate assembly for a file
+integration/test_smoother_rts.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoother_rts.dir/build.make tests/CMakeFiles/test_smoother_rts.dir/integration/test_smoother_rts.cpp.s
+.PHONY : integration/test_smoother_rts.cpp.s
+
+integration/test_ukf_imm_azel_ecef.o: integration/test_ukf_imm_azel_ecef.cpp.o
+.PHONY : integration/test_ukf_imm_azel_ecef.o
+
+# target to build an object file
+integration/test_ukf_imm_azel_ecef.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/build.make tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/integration/test_ukf_imm_azel_ecef.cpp.o
+.PHONY : integration/test_ukf_imm_azel_ecef.cpp.o
+
+integration/test_ukf_imm_azel_ecef.i: integration/test_ukf_imm_azel_ecef.cpp.i
+.PHONY : integration/test_ukf_imm_azel_ecef.i
+
+# target to preprocess a source file
+integration/test_ukf_imm_azel_ecef.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/build.make tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/integration/test_ukf_imm_azel_ecef.cpp.i
+.PHONY : integration/test_ukf_imm_azel_ecef.cpp.i
+
+integration/test_ukf_imm_azel_ecef.s: integration/test_ukf_imm_azel_ecef.cpp.s
+.PHONY : integration/test_ukf_imm_azel_ecef.s
+
+# target to generate assembly for a file
+integration/test_ukf_imm_azel_ecef.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/build.make tests/CMakeFiles/test_ukf_imm_azel_ecef.dir/integration/test_ukf_imm_azel_ecef.cpp.s
+.PHONY : integration/test_ukf_imm_azel_ecef.cpp.s
+
 unit/test_angle_wrap.o: unit/test_angle_wrap.cpp.o
 .PHONY : unit/test_angle_wrap.o
 
@@ -480,6 +702,30 @@ unit/test_angle_wrap.s: unit/test_angle_wrap.cpp.s
 unit/test_angle_wrap.cpp.s:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_angle_wrap.dir/build.make tests/CMakeFiles/test_angle_wrap.dir/unit/test_angle_wrap.cpp.s
 .PHONY : unit/test_angle_wrap.cpp.s
+
+unit/test_benchmark.o: unit/test_benchmark.cpp.o
+.PHONY : unit/test_benchmark.o
+
+# target to build an object file
+unit/test_benchmark.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_benchmark.dir/build.make tests/CMakeFiles/test_benchmark.dir/unit/test_benchmark.cpp.o
+.PHONY : unit/test_benchmark.cpp.o
+
+unit/test_benchmark.i: unit/test_benchmark.cpp.i
+.PHONY : unit/test_benchmark.i
+
+# target to preprocess a source file
+unit/test_benchmark.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_benchmark.dir/build.make tests/CMakeFiles/test_benchmark.dir/unit/test_benchmark.cpp.i
+.PHONY : unit/test_benchmark.cpp.i
+
+unit/test_benchmark.s: unit/test_benchmark.cpp.s
+.PHONY : unit/test_benchmark.s
+
+# target to generate assembly for a file
+unit/test_benchmark.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_benchmark.dir/build.make tests/CMakeFiles/test_benchmark.dir/unit/test_benchmark.cpp.s
+.PHONY : unit/test_benchmark.cpp.s
 
 unit/test_bernoulli_pf.o: unit/test_bernoulli_pf.cpp.o
 .PHONY : unit/test_bernoulli_pf.o
@@ -528,6 +774,30 @@ unit/test_ckf.s: unit/test_ckf.cpp.s
 unit/test_ckf.cpp.s:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_ckf.dir/build.make tests/CMakeFiles/test_ckf.dir/unit/test_ckf.cpp.s
 .PHONY : unit/test_ckf.cpp.s
+
+unit/test_covariance_intersection.o: unit/test_covariance_intersection.cpp.o
+.PHONY : unit/test_covariance_intersection.o
+
+# target to build an object file
+unit/test_covariance_intersection.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_covariance_intersection.dir/build.make tests/CMakeFiles/test_covariance_intersection.dir/unit/test_covariance_intersection.cpp.o
+.PHONY : unit/test_covariance_intersection.cpp.o
+
+unit/test_covariance_intersection.i: unit/test_covariance_intersection.cpp.i
+.PHONY : unit/test_covariance_intersection.i
+
+# target to preprocess a source file
+unit/test_covariance_intersection.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_covariance_intersection.dir/build.make tests/CMakeFiles/test_covariance_intersection.dir/unit/test_covariance_intersection.cpp.i
+.PHONY : unit/test_covariance_intersection.cpp.i
+
+unit/test_covariance_intersection.s: unit/test_covariance_intersection.cpp.s
+.PHONY : unit/test_covariance_intersection.s
+
+# target to generate assembly for a file
+unit/test_covariance_intersection.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_covariance_intersection.dir/build.make tests/CMakeFiles/test_covariance_intersection.dir/unit/test_covariance_intersection.cpp.s
+.PHONY : unit/test_covariance_intersection.cpp.s
 
 unit/test_ekf.o: unit/test_ekf.cpp.o
 .PHONY : unit/test_ekf.o
@@ -673,6 +943,30 @@ unit/test_motion_models.cpp.s:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_motion_models.dir/build.make tests/CMakeFiles/test_motion_models.dir/unit/test_motion_models.cpp.s
 .PHONY : unit/test_motion_models.cpp.s
 
+unit/test_oosm.o: unit/test_oosm.cpp.o
+.PHONY : unit/test_oosm.o
+
+# target to build an object file
+unit/test_oosm.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm.dir/build.make tests/CMakeFiles/test_oosm.dir/unit/test_oosm.cpp.o
+.PHONY : unit/test_oosm.cpp.o
+
+unit/test_oosm.i: unit/test_oosm.cpp.i
+.PHONY : unit/test_oosm.i
+
+# target to preprocess a source file
+unit/test_oosm.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm.dir/build.make tests/CMakeFiles/test_oosm.dir/unit/test_oosm.cpp.i
+.PHONY : unit/test_oosm.cpp.i
+
+unit/test_oosm.s: unit/test_oosm.cpp.s
+.PHONY : unit/test_oosm.s
+
+# target to generate assembly for a file
+unit/test_oosm.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_oosm.dir/build.make tests/CMakeFiles/test_oosm.dir/unit/test_oosm.cpp.s
+.PHONY : unit/test_oosm.cpp.s
+
 unit/test_particle_filter.o: unit/test_particle_filter.cpp.o
 .PHONY : unit/test_particle_filter.o
 
@@ -721,6 +1015,30 @@ unit/test_particle_flow.cpp.s:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_particle_flow.dir/build.make tests/CMakeFiles/test_particle_flow.dir/unit/test_particle_flow.cpp.s
 .PHONY : unit/test_particle_flow.cpp.s
 
+unit/test_pdaf.o: unit/test_pdaf.cpp.o
+.PHONY : unit/test_pdaf.o
+
+# target to build an object file
+unit/test_pdaf.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf.dir/build.make tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o
+.PHONY : unit/test_pdaf.cpp.o
+
+unit/test_pdaf.i: unit/test_pdaf.cpp.i
+.PHONY : unit/test_pdaf.i
+
+# target to preprocess a source file
+unit/test_pdaf.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf.dir/build.make tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.i
+.PHONY : unit/test_pdaf.cpp.i
+
+unit/test_pdaf.s: unit/test_pdaf.cpp.s
+.PHONY : unit/test_pdaf.s
+
+# target to generate assembly for a file
+unit/test_pdaf.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_pdaf.dir/build.make tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.s
+.PHONY : unit/test_pdaf.cpp.s
+
 unit/test_schmidt_kf.o: unit/test_schmidt_kf.cpp.o
 .PHONY : unit/test_schmidt_kf.o
 
@@ -744,6 +1062,30 @@ unit/test_schmidt_kf.s: unit/test_schmidt_kf.cpp.s
 unit/test_schmidt_kf.cpp.s:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_schmidt_kf.dir/build.make tests/CMakeFiles/test_schmidt_kf.dir/unit/test_schmidt_kf.cpp.s
 .PHONY : unit/test_schmidt_kf.cpp.s
+
+unit/test_smoothers.o: unit/test_smoothers.cpp.o
+.PHONY : unit/test_smoothers.o
+
+# target to build an object file
+unit/test_smoothers.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoothers.dir/build.make tests/CMakeFiles/test_smoothers.dir/unit/test_smoothers.cpp.o
+.PHONY : unit/test_smoothers.cpp.o
+
+unit/test_smoothers.i: unit/test_smoothers.cpp.i
+.PHONY : unit/test_smoothers.i
+
+# target to preprocess a source file
+unit/test_smoothers.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoothers.dir/build.make tests/CMakeFiles/test_smoothers.dir/unit/test_smoothers.cpp.i
+.PHONY : unit/test_smoothers.cpp.i
+
+unit/test_smoothers.s: unit/test_smoothers.cpp.s
+.PHONY : unit/test_smoothers.s
+
+# target to generate assembly for a file
+unit/test_smoothers.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_smoothers.dir/build.make tests/CMakeFiles/test_smoothers.dir/unit/test_smoothers.cpp.s
+.PHONY : unit/test_smoothers.cpp.s
 
 unit/test_sqrt_filters.o: unit/test_sqrt_filters.cpp.o
 .PHONY : unit/test_sqrt_filters.o
@@ -831,8 +1173,10 @@ help:
 	@echo "... rebuild_cache"
 	@echo "... test"
 	@echo "... test_angle_wrap"
+	@echo "... test_benchmark"
 	@echo "... test_bernoulli_pf"
 	@echo "... test_ckf"
+	@echo "... test_covariance_intersection"
 	@echo "... test_ekf"
 	@echo "... test_ekf_cv_azelr_ned"
 	@echo "... test_iekf"
@@ -840,28 +1184,53 @@ help:
 	@echo "... test_kalman_filter"
 	@echo "... test_measurement_models"
 	@echo "... test_motion_models"
+	@echo "... test_oosm"
+	@echo "... test_oosm_delayed"
 	@echo "... test_particle_filter"
 	@echo "... test_particle_flow"
+	@echo "... test_pdaf"
+	@echo "... test_pdaf_clutter"
 	@echo "... test_platform_covariance"
 	@echo "... test_schmidt_kf"
+	@echo "... test_smoother_rts"
+	@echo "... test_smoothers"
 	@echo "... test_sqrt_filters"
 	@echo "... test_transforms"
 	@echo "... test_ukf"
+	@echo "... test_ukf_imm_azel_ecef"
 	@echo "... integration/test_ekf_cv_azelr_ned.o"
 	@echo "... integration/test_ekf_cv_azelr_ned.i"
 	@echo "... integration/test_ekf_cv_azelr_ned.s"
+	@echo "... integration/test_oosm_delayed.o"
+	@echo "... integration/test_oosm_delayed.i"
+	@echo "... integration/test_oosm_delayed.s"
+	@echo "... integration/test_pdaf_clutter.o"
+	@echo "... integration/test_pdaf_clutter.i"
+	@echo "... integration/test_pdaf_clutter.s"
 	@echo "... integration/test_platform_covariance.o"
 	@echo "... integration/test_platform_covariance.i"
 	@echo "... integration/test_platform_covariance.s"
+	@echo "... integration/test_smoother_rts.o"
+	@echo "... integration/test_smoother_rts.i"
+	@echo "... integration/test_smoother_rts.s"
+	@echo "... integration/test_ukf_imm_azel_ecef.o"
+	@echo "... integration/test_ukf_imm_azel_ecef.i"
+	@echo "... integration/test_ukf_imm_azel_ecef.s"
 	@echo "... unit/test_angle_wrap.o"
 	@echo "... unit/test_angle_wrap.i"
 	@echo "... unit/test_angle_wrap.s"
+	@echo "... unit/test_benchmark.o"
+	@echo "... unit/test_benchmark.i"
+	@echo "... unit/test_benchmark.s"
 	@echo "... unit/test_bernoulli_pf.o"
 	@echo "... unit/test_bernoulli_pf.i"
 	@echo "... unit/test_bernoulli_pf.s"
 	@echo "... unit/test_ckf.o"
 	@echo "... unit/test_ckf.i"
 	@echo "... unit/test_ckf.s"
+	@echo "... unit/test_covariance_intersection.o"
+	@echo "... unit/test_covariance_intersection.i"
+	@echo "... unit/test_covariance_intersection.s"
 	@echo "... unit/test_ekf.o"
 	@echo "... unit/test_ekf.i"
 	@echo "... unit/test_ekf.s"
@@ -880,15 +1249,24 @@ help:
 	@echo "... unit/test_motion_models.o"
 	@echo "... unit/test_motion_models.i"
 	@echo "... unit/test_motion_models.s"
+	@echo "... unit/test_oosm.o"
+	@echo "... unit/test_oosm.i"
+	@echo "... unit/test_oosm.s"
 	@echo "... unit/test_particle_filter.o"
 	@echo "... unit/test_particle_filter.i"
 	@echo "... unit/test_particle_filter.s"
 	@echo "... unit/test_particle_flow.o"
 	@echo "... unit/test_particle_flow.i"
 	@echo "... unit/test_particle_flow.s"
+	@echo "... unit/test_pdaf.o"
+	@echo "... unit/test_pdaf.i"
+	@echo "... unit/test_pdaf.s"
 	@echo "... unit/test_schmidt_kf.o"
 	@echo "... unit/test_schmidt_kf.i"
 	@echo "... unit/test_schmidt_kf.s"
+	@echo "... unit/test_smoothers.o"
+	@echo "... unit/test_smoothers.i"
+	@echo "... unit/test_smoothers.s"
 	@echo "... unit/test_sqrt_filters.o"
 	@echo "... unit/test_sqrt_filters.i"
 	@echo "... unit/test_sqrt_filters.s"

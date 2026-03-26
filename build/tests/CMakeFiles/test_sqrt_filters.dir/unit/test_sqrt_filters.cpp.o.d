@@ -857,6 +857,7 @@ tests/CMakeFiles/test_sqrt_filters.dir/unit/test_sqrt_filters.cpp.o: \
  /home/parker/repos/singleTargetTrackers/include/stt/utils/angle_wrap.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/state_traits.hpp \
  /usr/include/c++/15.2.1/array /usr/include/c++/15.2.1/compare \
+ /home/parker/repos/singleTargetTrackers/include/stt/smoothers/track_history.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/filters/sqrt_ekf.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/filters/sqrt_ukf.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/filters/kalman_filter.hpp \

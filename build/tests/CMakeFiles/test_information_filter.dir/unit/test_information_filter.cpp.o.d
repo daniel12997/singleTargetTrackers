@@ -857,6 +857,7 @@ tests/CMakeFiles/test_information_filter.dir/unit/test_information_filter.cpp.o:
  /home/parker/repos/singleTargetTrackers/include/stt/utils/angle_wrap.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/state_traits.hpp \
  /usr/include/c++/15.2.1/array /usr/include/c++/15.2.1/compare \
+ /home/parker/repos/singleTargetTrackers/include/stt/smoothers/track_history.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/filters/kalman_filter.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/constant_velocity.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/measurement/cartesian_position.hpp \
