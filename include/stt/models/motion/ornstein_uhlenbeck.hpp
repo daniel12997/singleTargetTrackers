@@ -63,6 +63,8 @@ struct OrnsteinUhlenbeck3D {
         return Fmat;
     }
 
+    void cacheState(const arma::vec& /*x*/) {}  // no-op for state-independent Q
+
     arma::mat Q(double dt) const {
         // Van Loan method
         const double beta = 1.0 / tau_ou;

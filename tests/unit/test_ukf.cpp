@@ -1,5 +1,6 @@
 #include <stt/filters/unscented_kalman_filter.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
+#include <stt/models/motion/constant_turn_rate.hpp>
 #include <stt/models/measurement/azimuth_elevation_range.hpp>
 #include <stt/models/measurement/cartesian_position.hpp>
 #include <stt/frames/ned.hpp>
@@ -11,6 +12,7 @@ using namespace stt;
 
 using UKF_CV_AzElR = UKF<ConstantVelocity3D<>, AzElRange<NED>>;
 using UKF_CV_Cart = UKF<ConstantVelocity3D<>, CartesianPosition<NED>>;
+using UKF_CTRV_AzElR = UKF<ConstantTurnRate3D<>, AzElRange<NED>>;
 
 TEST(UKFTest, Construction) {
     UKFParams<ConstantVelocity3D<>> params;
@@ -96,6 +98,33 @@ TEST(UKFTest, AngularCircularAveraging) {
 
     // Should not diverge
     EXPECT_TRUE(tracker.getState().is_finite());
+    arma::mat P = tracker.getCovariance();
+    EXPECT_TRUE(P.is_finite());
+}
+
+TEST(UKFTest, WorksWithCTRV) {
+    // Test UKF with CTRV motion model (state-dependent Q)
+    UKFParams<ConstantTurnRate3D<>> params;
+    params.q_v = 1.0;
+    params.q_ang = 0.01;
+    params.q_omega = 0.001;
+    UKF_CTRV_AzElR tracker(params);
+
+    // 7-state: [px, py, pz, v, heading, pitch, omega]
+    arma::vec x0(7, arma::fill::zeros);
+    x0(0) = 1000; x0(1) = 0; x0(2) = -500;
+    x0(3) = 100; x0(4) = 0; x0(5) = 0; x0(6) = 0.1;
+    arma::mat P0 = arma::eye(7, 7) * 100.0;
+    tracker.setState(x0, P0);
+
+    TruthPlatform platform({0, 0, 0});
+    tracker.predict(1.0);
+
+    // Should not crash and state should be reasonable
+    arma::vec x = tracker.getState();
+    EXPECT_EQ(x.n_rows, 7u);
+    EXPECT_TRUE(x.is_finite());
+
     arma::mat P = tracker.getCovariance();
     EXPECT_TRUE(P.is_finite());
 }

@@ -83,6 +83,8 @@ private:
             arma::vec dx = Xi.col(i) - Base::x_;
             Base::P_ += cp.weight * dx * dx.t();
         }
+        // Cache state for state-dependent Q (needed by CTRV)
+        Base::motionModel_.cacheState(Base::x_);
         Base::P_ += Base::motionModel_.Q(dt);
         Base::enforceSymmetry(Base::P_);
     }

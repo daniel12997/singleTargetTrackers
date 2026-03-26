@@ -74,6 +74,8 @@ struct SingerAcceleration3D {
         return Fmat;
     }
 
+    void cacheState(const arma::vec& /*x*/) {}  // no-op for state-independent Q
+
     arma::mat Q(double dt) const {
         // Van Loan method (spec:L564, L1116)
         const double alpha = 1.0 / tau;

@@ -106,6 +106,8 @@ private:
             arma::vec dx = Xi.col(i) - Base::x_;
             Base::P_ += sp.wc(i) * dx * dx.t();
         }
+        // Cache state for state-dependent Q (needed by CTRV)
+        Base::motionModel_.cacheState(Base::x_);
         // Q evaluated at predicted state (additive, spec:L226)
         Base::P_ += Base::motionModel_.Q(dt);
         Base::enforceSymmetry(Base::P_);

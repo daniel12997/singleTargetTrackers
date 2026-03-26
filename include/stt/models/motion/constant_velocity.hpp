@@ -41,6 +41,8 @@ struct ConstantVelocity3D {
         return Fmat;
     }
 
+    void cacheState(const arma::vec& /*x*/) {}  // no-op for state-independent Q
+
     arma::mat Q(double dt) const {
         const double dt2 = dt * dt;
         const double dt3 = dt2 * dt;
