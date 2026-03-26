@@ -32,7 +32,7 @@ struct BernoulliPFParams : public MotionModel {
 
     // Particle filter parameters
     arma::uword numParticles = 500;
-    arma::uword resampleThreshold = 250;  // Default: N/2 (spec:L151)
+    arma::uword resampleThreshold = 0;  // 0 means default to numParticles/2 (spec:L151)
 
     // Bernoulli-specific parameters
     double survivalProbability = 0.99;
@@ -90,6 +90,8 @@ public:
     }
 
     // Update with no detection
+    // Note: no initialized_ guard — existenceProbability_ is set in constructor,
+    // but semantic meaning requires setState() to have been called first.
     void updateNoDetection() {
         // (spec:L360): p_exist_updated = (1 - p_D) * p_exist_predicted / (1 - p_D * p_exist_predicted)
         double numerator = (1.0 - detectionProbability_) * existenceProbability_;
@@ -190,7 +192,12 @@ private:
                     sinSum += weights_(i) * std::sin(particles_(idx, i));
                     cosSum += weights_(i) * std::cos(particles_(idx, i));
                 }
-                Base::x_(idx) = std::atan2(sinSum, cosSum);
+                double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+                if (resultant < 1e-10) {
+                    Base::x_(idx) = arma::dot(particles_.row(idx), weights_);
+                } else {
+                    Base::x_(idx) = std::atan2(sinSum, cosSum);
+                }
             }
         }
 
@@ -222,7 +229,12 @@ private:
                     sinSum += weights_(i) * std::sin(particles_(idx, i));
                     cosSum += weights_(i) * std::cos(particles_(idx, i));
                 }
-                target_weighted_mean(idx) = std::atan2(sinSum, cosSum);
+                double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+                if (resultant < 1e-10) {
+                    target_weighted_mean(idx) = arma::dot(particles_.row(idx), weights_);
+                } else {
+                    target_weighted_mean(idx) = std::atan2(sinSum, cosSum);
+                }
             }
         }
 
@@ -343,6 +355,10 @@ private:
         arma::vec likelihoods(numParticles_);
         auto isAngle = Base::measModel_.isAngularComponent();
 
+        // Precompute normalization constant (det(R) is loop-invariant)
+        double det_R = arma::det(R);
+        double norm_const = 1.0 / std::sqrt(std::pow(2.0 * M_PI, static_cast<double>(R.n_rows)) * det_R);
+
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec z_pred = Base::measModel_.template h<MotionModel>(particles_.col(i), platform);
             arma::vec innovation = z - z_pred;
@@ -356,7 +372,7 @@ private:
 
             // Gaussian likelihood: p(z | x_i) = N(z; h(x_i), R)
             double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
-            double likelihood = std::exp(-0.5 * mahal_sq) / std::sqrt(std::pow(2.0 * M_PI, Base::kMeasDim) * arma::det(R));
+            double likelihood = std::exp(-0.5 * mahal_sq) * norm_const;
             likelihoods(i) = likelihood;
         }
 
@@ -420,6 +436,10 @@ private:
         arma::vec likelihoods(numParticles_);
         auto isAngle = Base::measModel_.isAngularComponent();
 
+        // Precompute normalization constant (det(R) is loop-invariant)
+        double det_R = arma::det(R);
+        double norm_const = 1.0 / std::sqrt(std::pow(2.0 * M_PI, static_cast<double>(R.n_rows)) * det_R);
+
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec x_target = particles_.submat(0, i, targetDim - 1, i);
             arma::vec z_pred = Base::measModel_.template h<MotionModel>(x_target, platform);
@@ -434,7 +454,7 @@ private:
 
             // Gaussian likelihood
             double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
-            double likelihood = std::exp(-0.5 * mahal_sq) / std::sqrt(std::pow(2.0 * M_PI, Base::kMeasDim) * arma::det(R));
+            double likelihood = std::exp(-0.5 * mahal_sq) * norm_const;
             likelihoods(i) = likelihood;
         }
 
