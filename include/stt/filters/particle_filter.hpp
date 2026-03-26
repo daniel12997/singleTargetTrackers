@@ -28,6 +28,7 @@
 #include <algorithm>
 #include <random>
 #include <functional>
+#include <stdexcept>
 
 namespace stt {
 
@@ -66,6 +67,9 @@ public:
           proposal_(params.proposal),
           regularize_(params.regularize),
           initialSensorCov_(params.initialSensorCov) {
+        if (params.enableSmoothing) {
+            throw std::invalid_argument("enableSmoothing is not supported with Particle Filters (spec:L470)");
+        }
         Base::motionModel_ = static_cast<const MotionModel&>(params);
 
         // Initialize particles and weights

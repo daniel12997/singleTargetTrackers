@@ -21,6 +21,7 @@
 #include <cmath>
 #include <algorithm>
 #include <random>
+#include <stdexcept>
 #include <vector>
 
 namespace stt {
@@ -55,6 +56,9 @@ class BernoulliPF
 
 public:
     explicit BernoulliPF(const BernoulliPFParams<MotionModel>& params) {
+        if (params.enableSmoothing) {
+            throw std::invalid_argument("enableSmoothing is not supported with Particle Filters (spec:L470)");
+        }
         Base::motionModel_ = static_cast<const MotionModel&>(params);
         numParticles_ = params.numParticles;
         resampleThreshold_ = (params.resampleThreshold > 0) ? params.resampleThreshold : params.numParticles / 2;

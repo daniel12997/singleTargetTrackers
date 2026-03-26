@@ -23,6 +23,13 @@ struct is_augmented_state : std::false_type {};
 template <int N>
 struct is_augmented_state<AugmentedState<N>> : std::true_type {};
 
+// Trait to get augmented state dimension (0 for non-AugmentedState types)
+template <typename T>
+struct augmented_state_dim : std::integral_constant<int, 0> {};
+
+template <int N>
+struct augmented_state_dim<AugmentedState<N>> : std::integral_constant<int, N> {};
+
 }  // namespace stt
 
 #endif  // STT_PLATFORM_AUGMENTED_STATE_HPP

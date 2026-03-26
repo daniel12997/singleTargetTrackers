@@ -36,6 +36,14 @@ template <typename MotionModel, typename MeasurementModel,
 class KalmanFilter
     : public FilterBase<KalmanFilter<MotionModel, MeasurementModel, PlatformPolicy>,
                         MotionModel, MeasurementModel, PlatformPolicy> {
+    // KF requires linear motion models (spec:L55)
+    static_assert(state_traits<MotionModel>::kIsCartesianVelocity,
+        "KalmanFilter requires linear motion models (CV/CA/Singer/OU). "
+        "Use EKF/UKF for nonlinear models (spec:L55)");
+    // KF + IMM is not supported (spec:L55)
+    static_assert(!is_imm<MotionModel>::value,
+        "KalmanFilter + IMM is not supported (spec:L55)");
+
 private:
     using Base =
         FilterBase<KalmanFilter<MotionModel, MeasurementModel, PlatformPolicy>,

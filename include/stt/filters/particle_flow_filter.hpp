@@ -34,6 +34,7 @@
 #include <armadillo>
 #include <type_traits>
 #include <cmath>
+#include <stdexcept>
 #include <vector>
 
 namespace stt {
@@ -74,6 +75,9 @@ public:
           flowEpsilon_(params.flowEpsilon),
           particles_(Base::kStateDim, params.numParticles),
           weights_(params.numParticles, arma::fill::ones) {
+        if (params.enableSmoothing) {
+            throw std::invalid_argument("enableSmoothing is not supported with Particle Filters (spec:L470)");
+        }
         Base::motionModel_ = static_cast<const MotionModel&>(params);
         weights_ /= static_cast<double>(numParticles_);
     }

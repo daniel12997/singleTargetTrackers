@@ -81,6 +81,9 @@ class OOSM<EKF<MotionModel, MeasurementModel, PlatformPolicy>> {
     static_assert(!is_imm<MotionModel>::value,
                   "OOSM<EKF<IMM<...>, ...>> is disallowed: "
                   "rolling back IMM model probabilities is unsupported (spec:L452)");
+    // OOSM + AugmentedState is not supported.
+    static_assert(!is_augmented_state<PlatformPolicy>::value,
+                  "OOSM with AugmentedState is not supported");
 public:
     using MotionModelType = MotionModel;
     using MeasurementModelType = MeasurementModel;
@@ -204,8 +207,8 @@ public:
     template <typename Platform>
     void updateOOSM(const arma::vec& z_late, const arma::mat& R_late,
                     double t_late, const Platform& platform_late) {
-        // Check if measurement is too old (spec:L439)
-        if (currentTime_ - t_late > maxLag_) {
+        // Check if measurement is from the future or too old (spec:L439)
+        if (t_late > currentTime_ || currentTime_ - t_late > maxLag_) {
             // Discard the measurement silently
             return;
         }

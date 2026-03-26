@@ -54,6 +54,12 @@ public:
     static_assert(!(is_augmented_state<PlatformPolicy>::value && is_considered_state<PlatformPolicy>::value),
         "AugmentedState and ConsideredState are mutually exclusive (spec:L329)");
 
+    // AngleSpaceState + AugmentedState<6> is not supported (spec:L756)
+    static_assert(!(state_traits<MotionModel>::kIsAngleSpace
+                    && is_augmented_state<PlatformPolicy>::value
+                    && augmented_state_dim<PlatformPolicy>::value == 6),
+        "AngleSpaceState + AugmentedState<6> is not supported (spec:L756)");
+
     // NOTE: spec:L47 requires static_assert preventing CovariancePlatform<AugmentedState>
     // with NonePlatform trackers. In C++11, the Platform type is deduced at the call site
     // and cannot be constrained against PlatformPolicy at class level. Users must ensure
