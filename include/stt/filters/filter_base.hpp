@@ -45,6 +45,10 @@ public:
     static_assert(!(is_augmented_state<PlatformPolicy>::value && is_considered_state<PlatformPolicy>::value),
         "AugmentedState and ConsideredState are mutually exclusive (spec:L329)");
 
+    // NOTE: spec:L47 requires static_assert when CovariancePlatform<AugmentedState>
+    // is passed to a NonePlatform tracker. This is enforced at the update() call site
+    // via the Platform template parameter, not at class level.
+
     // Move semantics: move-only class
     FilterBase(FilterBase&&) = default;
     FilterBase& operator=(FilterBase&&) = default;

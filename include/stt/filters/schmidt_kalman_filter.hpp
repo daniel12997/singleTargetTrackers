@@ -146,12 +146,7 @@ private:
         arma::mat H_x = Base::measModel_.template H<MotionModel>(Base::x_, platform);
 
         // Get platform state for consideredJacobian
-        // Platform may be passed as TruthPlatform or other types
-        // We pass its position or a zero vector if it's TruthPlatform
-        arma::vec plat_state = arma::zeros(3);
-        // For TruthPlatform, position is available via template parameter
-        // For generality, we'll pass a zero vector here and let the user's
-        // consideredJacobian handle it appropriately
+        arma::vec plat_state = platform.position;
         arma::mat H_c = consideredJacobian_(Base::x_, c_, plat_state);
 
         // Predicted measurement

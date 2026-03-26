@@ -103,7 +103,7 @@ private:
         // Cholesky factor of Q
         arma::mat L_Q;
         if (!arma::chol(L_Q, Q, "lower")) {
-            throw std::runtime_error("SqrtKF: Cholesky of Q failed — Q must be positive semi-definite");
+            throw std::runtime_error("SqrtKF: Cholesky of Q failed — Q must be positive definite (Cholesky requires strict PD)");
         }
 
         // Form n x 2n compound matrix A = [F*L, L_Q]

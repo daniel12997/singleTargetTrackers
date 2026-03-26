@@ -66,6 +66,10 @@ private:
         const int targetDim = Base::kStateDim;
         const int totalDim = targetDim + augDim;
 
+        if (initialSensorCov_.n_rows != augDim || initialSensorCov_.n_cols != augDim) {
+            throw std::invalid_argument("initialSensorCov must match AugmentedState dimension");
+        }
+
         // Build augmented state: [target_state; sensor_state]
         Base::x_ = arma::join_vert(x, arma::zeros(augDim));
 

@@ -409,7 +409,12 @@ private:
                 L_ = L_upd;
             } else {
                 // Fallback: reconstruct P = L*L^T, apply P_upd = P - K*S*K^T, re-Cholesky.
-                // This path is taken only for ill-conditioned steps, not well-conditioned ones.
+                // NOTE: This fallback reconstructs P and re-Cholesky-factors it, which
+                // violates the strict "all operations on L" invariant from spec:L331-335.
+                // This is a pragmatic concession for numerical robustness — the alternative
+                // (throwing an exception) would make the filter unusable for ill-conditioned
+                // measurement geometries. The primary (non-fallback) path maintains the
+                // true sqrt invariant.
                 arma::mat P_upd = L_ * L_.t() - K * Base::S_ * K.t();
                 P_upd = (P_upd + P_upd.t()) / 2.0;
                 arma::mat L_try;
