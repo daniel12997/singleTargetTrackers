@@ -129,7 +129,11 @@ private:
     void setStateImpl(const arma::vec& x, const arma::mat& P, std::false_type) {
         // Draw particles from N(x, P) (spec:L232)
         arma::vec mu = x;
-        arma::mat L = arma::chol(P, "lower");
+        arma::mat L;
+        bool chol_ok = arma::chol(L, P, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("BernoulliPF: Cholesky decomposition failed in setStateImpl — matrix not positive definite");
+        }
         particles_ = arma::repmat(mu, 1, numParticles_) + L * arma::randn(Base::kStateDim, numParticles_);
         weights_.fill(1.0 / static_cast<double>(numParticles_));
 
@@ -150,7 +154,11 @@ private:
 
         // Draw particles from N(x, P) for target part (spec:L232)
         arma::vec mu = x;
-        arma::mat L = arma::chol(P, "lower");
+        arma::mat L;
+        bool chol_ok = arma::chol(L, P, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("BernoulliPF: Cholesky decomposition failed in setStateImpl — matrix not positive definite");
+        }
         arma::mat target_particles = arma::repmat(mu, 1, numParticles_) + L * arma::randn(targetDim, numParticles_);
 
         // Build augmented particles: [target_particles; sensor_state]
@@ -299,7 +307,11 @@ private:
         Base::motionModel_.cacheState(Base::x_);
         // Propagate each particle through motion model + process noise (spec:L228)
         arma::mat Q = Base::motionModel_.Q(dt);
-        arma::mat L_Q = arma::chol(Q, "lower");
+        arma::mat L_Q;
+        bool chol_ok = arma::chol(L_Q, Q, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("BernoulliPF: Cholesky decomposition failed in predict — Q matrix not positive definite");
+        }
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec f_x = Base::motionModel_.f(particles_.col(i), dt);
@@ -324,7 +336,11 @@ private:
         // Cache state for state-dependent motion models
         Base::motionModel_.cacheState(Base::x_);
         arma::mat Q = Base::motionModel_.Q(dt);
-        arma::mat L_Q = arma::chol(Q, "lower");
+        arma::mat L_Q;
+        bool chol_ok = arma::chol(L_Q, Q, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("BernoulliPF: Cholesky decomposition failed in predict — Q matrix not positive definite");
+        }
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec target_part = particles_.submat(0, i, targetDim - 1, i);
@@ -351,13 +367,12 @@ private:
     template <typename Platform>
     void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
                                    const Platform& platform, std::false_type) {
-        // Compute likelihood for each particle: p(z | x_i) = N(z; h(x_i), R) (spec:L359)
-        arma::vec likelihoods(numParticles_);
+        // Compute log-likelihoods for each particle: p(z | x_i) = N(z; h(x_i), R) (spec:L359)
+        arma::vec log_likelihoods(numParticles_);
         auto isAngle = Base::measModel_.isAngularComponent();
 
-        // Precompute normalization constant (det(R) is loop-invariant)
-        double det_R = arma::det(R);
-        double norm_const = 1.0 / std::sqrt(std::pow(2.0 * M_PI, static_cast<double>(R.n_rows)) * det_R);
+        // Precompute log normalization constant (det(R) is loop-invariant)
+        double log_norm = -0.5 * static_cast<double>(R.n_rows) * std::log(2.0 * M_PI) - 0.5 * std::log(arma::det(R));
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec z_pred = Base::measModel_.template h<MotionModel>(particles_.col(i), platform);
@@ -370,27 +385,21 @@ private:
                 }
             }
 
-            // Gaussian likelihood: p(z | x_i) = N(z; h(x_i), R)
+            // Log-space Gaussian likelihood
             double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
-            double likelihood = std::exp(-0.5 * mahal_sq) * norm_const;
-            likelihoods(i) = likelihood;
+            log_likelihoods(i) = log_norm - 0.5 * mahal_sq;
         }
 
-        // Compute spatial likelihood L = sum_i w_i * p(z | x_i) (spec:L359)
-        double L = 0.0;
-        for (arma::uword i = 0; i < numParticles_; ++i) {
-            L += weights_(i) * likelihoods(i);
-        }
+        // Compute L (average likelihood for existence update) using log-sum-exp (spec:L359)
+        double max_log_lik = arma::max(log_likelihoods);
+        arma::vec shifted_lik = arma::exp(log_likelihoods - max_log_lik);
+        double L = std::exp(max_log_lik) * arma::dot(weights_, shifted_lik);
 
-        // Update particle weights (spec:L359)
-        weights_ %= likelihoods;  // Element-wise multiply
-        double sum_weights = arma::sum(weights_);
-        if (sum_weights > 1e-100) {
-            weights_ /= sum_weights;
-        } else {
-            // Degenerate case: reset to equal weights
-            weights_.fill(1.0 / static_cast<double>(numParticles_));
-        }
+        // Update weights in log-space (spec:L359)
+        arma::vec log_weights = arma::log(weights_) + log_likelihoods;
+        double max_lw = arma::max(log_weights);
+        weights_ = arma::exp(log_weights - max_lw);
+        weights_ /= arma::sum(weights_);
 
         // Update existence probability: p_exist_updated = (p_D * L) * p_exist_predicted / (p_D * L * p_exist_predicted + lambda_c * (1 - p_exist_predicted))
         // (spec:L359)
@@ -402,16 +411,23 @@ private:
         // Clamp to ensure p_exist > 0
         existenceProbability_ = std::max(existenceProbability_, 1e-10);
 
-        // Update innovation/S for filter interface
-        Base::innovation_ = z - Base::measModel_.template h<MotionModel>(Base::x_, platform);
-        Base::S_ = Base::measModel_.template H<MotionModel>(Base::x_, platform) * Base::P_ *
-                   Base::measModel_.template H<MotionModel>(Base::x_, platform).t() + R;
-
         // Perform resampling if needed (spec:L230, L1066-1067)
         resampleIfNeeded();
 
         // Update state and covariance from particles
         updateStateFromParticles();
+
+        // Update innovation/S for filter interface (after state update to use current estimate)
+        arma::vec z_pred_final = Base::measModel_.template h<MotionModel>(Base::x_, platform);
+        Base::innovation_ = z - z_pred_final;
+        // Wrap angles in innovation
+        for (size_t j = 0; j < isAngle.size(); ++j) {
+            if (isAngle[j]) {
+                Base::innovation_(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(z_pred_final(j));
+            }
+        }
+        arma::mat H_final = Base::measModel_.template H<MotionModel>(Base::x_, platform);
+        Base::S_ = H_final * Base::P_ * H_final.t() + R;
     }
 
     // Augmented update
@@ -424,7 +440,11 @@ private:
         // On first update, initialize sensor state with platform position (spec:L185)
         if (!sensorInitialized_) {
             const arma::uword sensorStart = static_cast<arma::uword>(targetDim);
-            arma::mat L_cov = arma::chol(initialSensorCov_, "lower");
+            arma::mat L_cov;
+            bool chol_ok = arma::chol(L_cov, initialSensorCov_, "lower");
+            if (!chol_ok) {
+                throw std::runtime_error("BernoulliPF: Cholesky decomposition failed in update — initialSensorCov not positive definite");
+            }
             for (arma::uword i = 0; i < numParticles_; ++i) {
                 arma::vec noise = L_cov * arma::randn(augDim);
                 particles_.submat(sensorStart, i, sensorStart + augDim - 1, i) = platform.position + noise;
@@ -432,13 +452,12 @@ private:
             sensorInitialized_ = true;
         }
 
-        // Compute likelihood for each particle
-        arma::vec likelihoods(numParticles_);
+        // Compute log-likelihoods for each particle
+        arma::vec log_likelihoods(numParticles_);
         auto isAngle = Base::measModel_.isAngularComponent();
 
-        // Precompute normalization constant (det(R) is loop-invariant)
-        double det_R = arma::det(R);
-        double norm_const = 1.0 / std::sqrt(std::pow(2.0 * M_PI, static_cast<double>(R.n_rows)) * det_R);
+        // Precompute log normalization constant (det(R) is loop-invariant)
+        double log_norm = -0.5 * static_cast<double>(R.n_rows) * std::log(2.0 * M_PI) - 0.5 * std::log(arma::det(R));
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec x_target = particles_.submat(0, i, targetDim - 1, i);
@@ -452,26 +471,21 @@ private:
                 }
             }
 
-            // Gaussian likelihood
+            // Log-space Gaussian likelihood
             double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
-            double likelihood = std::exp(-0.5 * mahal_sq) * norm_const;
-            likelihoods(i) = likelihood;
+            log_likelihoods(i) = log_norm - 0.5 * mahal_sq;
         }
 
-        // Compute spatial likelihood
-        double L = 0.0;
-        for (arma::uword i = 0; i < numParticles_; ++i) {
-            L += weights_(i) * likelihoods(i);
-        }
+        // Compute L (average likelihood for existence update) using log-sum-exp
+        double max_log_lik = arma::max(log_likelihoods);
+        arma::vec shifted_lik = arma::exp(log_likelihoods - max_log_lik);
+        double L = std::exp(max_log_lik) * arma::dot(weights_, shifted_lik);
 
-        // Update particle weights
-        weights_ %= likelihoods;
-        double sum_weights = arma::sum(weights_);
-        if (sum_weights > 1e-100) {
-            weights_ /= sum_weights;
-        } else {
-            weights_.fill(1.0 / static_cast<double>(numParticles_));
-        }
+        // Update weights in log-space
+        arma::vec log_weights = arma::log(weights_) + log_likelihoods;
+        double max_lw = arma::max(log_weights);
+        weights_ = arma::exp(log_weights - max_lw);
+        weights_ /= arma::sum(weights_);
 
         // Update existence probability
         double numerator = detectionProbability_ * L * existenceProbability_;
@@ -481,18 +495,24 @@ private:
         }
         existenceProbability_ = std::max(existenceProbability_, 1e-10);
 
-        // Update innovation/S for filter interface
-        arma::vec x_target = Base::x_.subvec(0, targetDim - 1);
-        Base::innovation_ = z - Base::measModel_.template h<MotionModel>(x_target, platform);
-        Base::S_ = Base::measModel_.template H<MotionModel>(x_target, platform) *
-                   Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) *
-                   Base::measModel_.template H<MotionModel>(x_target, platform).t() + R;
-
         // Perform resampling if needed
         resampleIfNeeded();
 
         // Update state and covariance from particles
         updateStateFromParticles();
+
+        // Update innovation/S for filter interface (after state update to use current estimate)
+        arma::vec x_target = Base::x_.subvec(0, targetDim - 1);
+        arma::vec z_pred_final = Base::measModel_.template h<MotionModel>(x_target, platform);
+        Base::innovation_ = z - z_pred_final;
+        // Wrap angles in innovation
+        for (size_t j = 0; j < isAngle.size(); ++j) {
+            if (isAngle[j]) {
+                Base::innovation_(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(z_pred_final(j));
+            }
+        }
+        arma::mat H_final = Base::measModel_.template H<MotionModel>(x_target, platform);
+        Base::S_ = H_final * Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) * H_final.t() + R;
     }
 };
 
