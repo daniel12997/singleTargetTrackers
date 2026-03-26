@@ -146,10 +146,11 @@ private:
     template <typename Platform>
     void predictImpl_AngleSpace(double dt, const Platform& platform, std::true_type) {
         Base::motionModel_.cacheState(Base::x_);
-        arma::mat Fmat = Base::motionModel_.F(Base::x_, dt, platform);
-        arma::mat Qmat = Base::motionModel_.Q(dt);
-        Base::x_ = Base::motionModel_.f(Base::x_, dt, platform);
+        arma::mat Fmat = Base::motionModel_.F(Base::x_, dt, platform);  // Jacobian at pre-predict state
+        arma::vec x_new = Base::motionModel_.f(Base::x_, dt, platform); // propagate, caches predicted Cartesian
+        arma::mat Qmat = Base::motionModel_.Q(dt);  // now uses current predicted Cartesian
         Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
+        Base::x_ = x_new;
         Base::enforceSymmetry(Base::P_);
     }
 
