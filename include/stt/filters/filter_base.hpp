@@ -182,6 +182,38 @@ public:
         return history_;
     }
 
+    // Describe the configuration: filter type and parameters (spec:L844-852)
+    std::string describeConfig() const {
+        std::string result;
+
+        // Get filter type name using typeid
+        std::string filterName = typeid(Derived).name();
+        // Demangle if available (GCC/Clang)
+        #ifdef __GNUG__
+        int status;
+        char* demangled = abi::__cxa_demangle(filterName.c_str(), nullptr, nullptr, &status);
+        if (status == 0) {
+            filterName = std::string(demangled);
+            free(demangled);
+        }
+        #endif
+
+        result = filterName;
+
+        // Add key parameters
+        if (initialized_) {
+            result += " initialized=true";
+        } else {
+            result += " initialized=false";
+        }
+
+        result += " stateSize=" + std::to_string(x_.n_rows);
+        result += " measSize=" + std::to_string(innovation_.n_rows);
+        result += " traceP=" + std::to_string(arma::trace(P_));
+
+        return result;
+    }
+
 protected:
     arma::vec x_;          // State estimate
     arma::mat P_;          // State covariance
