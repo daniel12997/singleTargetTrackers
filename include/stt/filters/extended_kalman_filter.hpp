@@ -28,6 +28,15 @@ struct EKFParams : public MotionModel {
     double refAlt = 0.0;
     bool enableSmoothing = false;
     arma::mat initialSensorCov = arma::eye(3, 3) * 100.0;  // For AugmentedState (spec:L185)
+
+    // PDAF wrapper fields (spec:L392-429)
+    double detectionProbability = 0.9;  // P_D
+    double clutterDensity = 1e-6;       // lambda_c
+    double pdaGateThreshold = 9.21;     // chi-squared gate threshold
+
+    // OOSM wrapper fields (spec:L431-454)
+    double maxLag = 5.0;           // Maximum OOSM delay in seconds
+    arma::uword historyDepth = 50; // Number of stored prediction steps
 };
 
 template <typename MotionModel, typename MeasurementModel,
@@ -37,6 +46,10 @@ class EKF
                         MotionModel, MeasurementModel, PlatformPolicy> {
     using Base = FilterBase<EKF, MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
+
+    // OOSM wrapper is a friend for accessing protected members
+    template <typename>
+    friend class OOSM;
 
 public:
     explicit EKF(const EKFParams<MotionModel>& params) {

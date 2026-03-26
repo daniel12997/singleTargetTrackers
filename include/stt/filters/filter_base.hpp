@@ -33,6 +33,10 @@
 
 namespace stt {
 
+// Forward declaration of PDAF wrapper
+template <typename BaseFilter>
+class PDAF;
+
 template <typename Derived, typename MotionModel, typename MeasurementModel,
           typename PlatformPolicy = NonePlatform>
 class FilterBase {
@@ -40,6 +44,11 @@ public:
     // State dimension and measurement dimension
     static constexpr int kStateDim = state_traits<MotionModel>::kStateDim;
     static constexpr int kMeasDim = MeasurementModel::kMeasDim;
+
+    // Friend declarations for wrapper classes
+    // (Using template<> to allow any PDAF instantiation)
+    template <typename>
+    friend class PDAF;
 
     // Mutual exclusivity check
     static_assert(!(is_augmented_state<PlatformPolicy>::value && is_considered_state<PlatformPolicy>::value),
@@ -153,6 +162,11 @@ public:
         return false;
     }
 
+    // Get model probabilities (for IMM motion models only)
+    arma::vec getModelProbabilities() const {
+        return getModelProbabilitiesImpl(is_imm<MotionModel>{});
+    }
+
 protected:
     arma::vec x_;          // State estimate
     arma::mat P_;          // State covariance
@@ -177,6 +191,16 @@ protected:
     }
 
 private:
+    // Helper: getModelProbabilities implementation for IMM motion models
+    arma::vec getModelProbabilitiesImpl(std::true_type) const {
+        return motionModel_.getModelProbabilities();
+    }
+
+    // Helper: getModelProbabilities implementation for non-IMM motion models (returns empty vector)
+    arma::vec getModelProbabilitiesImpl(std::false_type) const {
+        return arma::vec();  // Not an IMM; return empty vector
+    }
+
     // Helper: getState implementation for AugmentedState (returns target-only portion)
     arma::vec getStateImpl(std::true_type) const {
         return x_.subvec(0, kStateDim - 1);
