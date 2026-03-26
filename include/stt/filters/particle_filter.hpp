@@ -145,12 +145,12 @@ private:
 
         // Draw target particles from N(x, P)
         arma::mat L = arma::chol(P, "lower");
-        arma::mat L_cov = arma::chol(initialSensorCov_, "lower");
         for (arma::uword i = 0; i < numParticles_; ++i) {
             arma::vec target_noise = arma::randn<arma::vec>(targetDim);
             arma::vec target_particle = x + L * target_noise;
-            arma::vec sensor_noise = L_cov * arma::randn<arma::vec>(augDim);
-            particles_.col(i) = arma::join_vert(target_particle, sensor_noise);
+            // Sensor portion is ZERO at setState(); per-particle noise added at first update()
+            arma::vec sensor_zero = arma::zeros(augDim);
+            particles_.col(i) = arma::join_vert(target_particle, sensor_zero);
         }
 
         weights_.fill(1.0 / static_cast<double>(numParticles_));
@@ -307,13 +307,22 @@ private:
         }
     }
 
-    // Predict step: Fix 4 — hoist Q/chol outside the particle loop
+    // Predict step: dispatch on AugmentedState for correct dimension handling
     template <typename Platform>
-    void predictImpl(double dt, const Platform& /*platform*/) {
+    void predictImpl(double dt, const Platform& platform) {
+        predictImpl_dispatch(dt, platform, typename is_augmented_state<PlatformPolicy>::type{});
+    }
+
+    // Non-augmented predict
+    template <typename Platform>
+    void predictImpl_dispatch(double dt, const Platform& /*platform*/, std::false_type) {
         Base::motionModel_.cacheState(Base::x_);
         arma::mat Q = Base::motionModel_.Q(dt);
         arma::mat L_Q;
-        arma::chol(L_Q, Q, "lower");
+        bool chol_ok = arma::chol(L_Q, Q, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("PF::predictImpl: process noise Q is not positive definite");
+        }
 
         const arma::uword n = static_cast<arma::uword>(kStateDim);
         for (arma::uword i = 0; i < numParticles_; ++i) {
@@ -324,6 +333,62 @@ private:
         // Update state estimate
         Base::x_ = computeWeightedMean();
         Base::P_ = computeWeightedCovariance();
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Augmented predict: compute mean/covariance from target portion only
+    template <typename Platform>
+    void predictImpl_dispatch(double dt, const Platform& /*platform*/, std::true_type) {
+        const arma::uword targetDim = static_cast<arma::uword>(kStateDim);
+        const arma::uword augDim = PlatformPolicy::kAugDim;
+
+        // Cache only target portion for motion model
+        Base::motionModel_.cacheState(Base::x_.subvec(0, targetDim - 1));
+
+        arma::mat Q = Base::motionModel_.Q(dt);
+        arma::mat L_Q;
+        bool chol_ok = arma::chol(L_Q, Q, "lower");
+        if (!chol_ok) {
+            throw std::runtime_error("PF::predictImpl: process noise Q is not positive definite");
+        }
+
+        // Update target particles; preserve sensor portion
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec target = particles_.col(i).subvec(0, targetDim - 1);
+            target = Base::motionModel_.f(target, dt) + L_Q * arma::randn<arma::vec>(targetDim);
+            particles_.submat(0, i, targetDim - 1, i) = target;
+        }
+
+        // Compute target-only mean with circular averaging
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
+        arma::vec target_mean = particles_.submat(0, 0, targetDim - 1, numParticles_ - 1) * weights_;
+
+        for (arma::uword idx : angIdx) {
+            double sinSum = 0.0, cosSum = 0.0;
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                sinSum += weights_(i) * std::sin(particles_(idx, i));
+                cosSum += weights_(i) * std::cos(particles_(idx, i));
+            }
+            double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+            if (resultant > 1e-10) {
+                target_mean(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
+
+        // Preserve sensor portion, update target portion
+        Base::x_.subvec(0, targetDim - 1) = target_mean;
+
+        // Compute target-only covariance
+        arma::mat P_target(targetDim, targetDim, arma::fill::zeros);
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec diff = particles_.col(i).subvec(0, targetDim - 1) - target_mean;
+            for (arma::uword idx : angIdx) {
+                double d = diff(idx);
+                diff(idx) = d - 2.0 * M_PI * std::floor((d + M_PI) / (2.0 * M_PI));
+            }
+            P_target += weights_(i) * (diff * diff.t());
+        }
+        Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) = P_target;
         Base::enforceSymmetry(Base::P_);
     }
 
