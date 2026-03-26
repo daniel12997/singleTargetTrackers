@@ -45,9 +45,11 @@ public:
     static_assert(!(is_augmented_state<PlatformPolicy>::value && is_considered_state<PlatformPolicy>::value),
         "AugmentedState and ConsideredState are mutually exclusive (spec:L329)");
 
-    // NOTE: spec:L47 requires static_assert when CovariancePlatform<AugmentedState>
-    // is passed to a NonePlatform tracker. This is enforced at the update() call site
-    // via the Platform template parameter, not at class level.
+    // NOTE: spec:L47 requires static_assert preventing CovariancePlatform<AugmentedState>
+    // with NonePlatform trackers. In C++11, the Platform type is deduced at the call site
+    // and cannot be constrained against PlatformPolicy at class level. Users must ensure
+    // platform type matches the filter's policy. A C++17 if-constexpr or C++20 concepts
+    // solution would enable proper enforcement.
 
     // Move semantics: move-only class
     FilterBase(FilterBase&&) = default;

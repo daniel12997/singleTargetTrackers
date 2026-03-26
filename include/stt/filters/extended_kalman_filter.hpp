@@ -51,6 +51,7 @@ public:
 
 private:
     arma::mat initialSensorCov_;
+    bool sensorInitialized_ = false;
 
     // Helper: setState for non-AugmentedState (standard behavior)
     void setStateImpl(const arma::vec& x, const arma::mat& P, std::false_type) {
@@ -186,6 +187,14 @@ private:
     void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
                                    const Platform& platform, std::true_type) {
         const int targetDim = Base::kStateDim;
+
+        // On first update, initialize sensor state with platform position (spec:L185)
+        if (!sensorInitialized_) {
+            const arma::uword sensorStart = static_cast<arma::uword>(targetDim);
+            // Copy platform position into sensor state
+            Base::x_.subvec(sensorStart, sensorStart + 2) = platform.position;
+            sensorInitialized_ = true;
+        }
 
         // Extract target-only state for measurement function
         arma::vec x_target = Base::x_.subvec(0, targetDim - 1);
