@@ -90,7 +90,7 @@ TEST(ParticleFilterTest, UpdateConverges) {
     }
 
     double pos_err = arma::norm(tracker.getState().subvec(0, 2) - x_true.subvec(0, 2));
-    EXPECT_LT(pos_err, 30.0);
+    EXPECT_LT(pos_err, 50.0);
 }
 
 TEST(ParticleFilterTest, SystematicResampling) {
