@@ -28,6 +28,8 @@
 // Include base motion model headers first so we can specialize them
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/models/motion/constant_acceleration.hpp>
+#include <stt/models/motion/singer_acceleration.hpp>
+#include <stt/models/motion/ornstein_uhlenbeck.hpp>
 #include <stt/models/motion/state_traits.hpp>
 
 #pragma GCC diagnostic push
@@ -371,6 +373,223 @@ inline arma::vec9 cartesianToSpherical9(const arma::vec& x_cart,
     return {sph6(0), sph6(1), sph6(2),
             sph6(3), sph6(4), sph6(5),
             az_ddot, el_ddot, r_ddot};
+}
+
+// Jacobian of spherical-to-Cartesian 6-state conversion.
+// Used by ConstantVelocity3D<AngleSpaceState> and OrnsteinUhlenbeck3D<AngleSpaceState>.
+inline arma::mat sphericalToCartesianJacobian6(const arma::vec& x_sph,
+                                               const arma::vec3& /*sensor_pos*/) {
+    arma::mat J = arma::zeros(6, 6);
+
+    double az = x_sph(0), el = x_sph(1), r = x_sph(2);
+    double az_dot = x_sph(3), el_dot = x_sph(4), r_dot = x_sph(5);
+
+    double cos_el = std::cos(el), sin_el = std::sin(el);
+    double cos_az = std::cos(az), sin_az = std::sin(az);
+
+    // Position rows
+    J(0, 0) = -r * cos_el * sin_az;
+    J(0, 1) = -r * sin_el * cos_az;
+    J(0, 2) = cos_el * cos_az;
+
+    J(1, 0) = r * cos_el * cos_az;
+    J(1, 1) = -r * sin_el * sin_az;
+    J(1, 2) = cos_el * sin_az;
+
+    J(2, 0) = 0.0;
+    J(2, 1) = -r * cos_el;
+    J(2, 2) = -sin_el;
+
+    // Velocity rows (chain rule)
+    J(3, 0) = -r_dot * cos_el * sin_az - r * (-sin_el * sin_az * el_dot + cos_el * cos_az * az_dot);
+    J(3, 1) = -r_dot * sin_el * cos_az - r * (cos_el * (-sin_az * az_dot) + sin_el * cos_az * el_dot);
+    J(3, 2) = cos_el * cos_az;
+    J(3, 3) = -r * cos_el * sin_az;
+    J(3, 4) = -r * sin_el * cos_az;
+    J(3, 5) = cos_el * cos_az;
+
+    J(4, 0) = r_dot * cos_el * cos_az - r * (-sin_el * cos_az * el_dot - cos_el * sin_az * az_dot);
+    J(4, 1) = r_dot * (-sin_el * sin_az) - r * (cos_el * (cos_az * az_dot) + sin_el * (-sin_az * el_dot));
+    J(4, 2) = cos_el * sin_az;
+    J(4, 3) = r * cos_el * cos_az;
+    J(4, 4) = -r * sin_el * sin_az;
+    J(4, 5) = cos_el * sin_az;
+
+    J(5, 0) = 0.0;
+    J(5, 1) = -r_dot * cos_el - r * (-sin_el * el_dot);
+    J(5, 2) = -sin_el;
+    J(5, 3) = 0.0;
+    J(5, 4) = -r * cos_el;
+    J(5, 5) = -sin_el;
+
+    return J;
+}
+
+// Jacobian of Cartesian-to-spherical 6-state conversion.
+// Used by ConstantVelocity3D<AngleSpaceState> and OrnsteinUhlenbeck3D<AngleSpaceState>.
+inline arma::mat cartesianToSphericalJacobian6(const arma::vec& x_cart,
+                                               const arma::vec3& sensor_pos) {
+    arma::mat J = arma::zeros(6, 6);
+
+    arma::vec3 rel_pos = {x_cart(0), x_cart(1), x_cart(2)};
+    rel_pos -= sensor_pos;
+
+    double dx = rel_pos(0), dy = rel_pos(1), dz = rel_pos(2);
+    double r_horiz2 = dx * dx + dy * dy;
+    double r_horiz = std::sqrt(r_horiz2);
+    double r = arma::norm(rel_pos);
+    double r2 = r * r;
+
+    if (r_horiz > 1e-10) {
+        J(0, 0) = -dy / r_horiz2;
+        J(0, 1) = dx / r_horiz2;
+    }
+
+    if (r_horiz > 1e-10 && r > 1e-10) {
+        J(1, 0) = dz * dx / (r2 * r_horiz);
+        J(1, 1) = dz * dy / (r2 * r_horiz);
+        J(1, 2) = -r_horiz / r2;
+    }
+
+    if (r > 1e-10) {
+        J(2, 0) = dx / r;
+        J(2, 1) = dy / r;
+        J(2, 2) = dz / r;
+    }
+
+    J(3, 3) = J(0, 0);
+    J(3, 4) = J(0, 1);
+
+    J(4, 3) = J(1, 0);
+    J(4, 4) = J(1, 1);
+    J(4, 5) = J(1, 2);
+
+    J(5, 3) = J(2, 0);
+    J(5, 4) = J(2, 1);
+    J(5, 5) = J(2, 2);
+
+    return J;
+}
+
+// Jacobian of spherical-to-Cartesian 9-state conversion.
+// Used by ConstantAcceleration3D<AngleSpaceState> and SingerAcceleration3D<AngleSpaceState>.
+inline arma::mat sphericalToCartesianJacobian9(const arma::vec& x_sph,
+                                               const arma::vec3& sensor_pos) {
+    arma::mat J = arma::zeros(9, 9);
+
+    double az = x_sph(0), el = x_sph(1), r = x_sph(2);
+    double az_dot = x_sph(3), el_dot = x_sph(4), r_dot = x_sph(5);
+
+    double cos_el = std::cos(el), sin_el = std::sin(el);
+    double cos_az = std::cos(az), sin_az = std::sin(az);
+
+    // Top-left 6x6 block
+    J(0, 0) = -r * cos_el * sin_az;
+    J(0, 1) = -r * sin_el * cos_az;
+    J(0, 2) = cos_el * cos_az;
+
+    J(1, 0) = r * cos_el * cos_az;
+    J(1, 1) = -r * sin_el * sin_az;
+    J(1, 2) = cos_el * sin_az;
+
+    J(2, 0) = 0.0;
+    J(2, 1) = -r * cos_el;
+    J(2, 2) = -sin_el;
+
+    J(3, 0) = -r_dot * cos_el * sin_az - r * (-sin_el * sin_az * el_dot + cos_el * cos_az * az_dot);
+    J(3, 1) = -r_dot * sin_el * cos_az - r * (cos_el * (-sin_az * az_dot) + sin_el * cos_az * el_dot);
+    J(3, 2) = cos_el * cos_az;
+    J(3, 3) = -r * cos_el * sin_az;
+    J(3, 4) = -r * sin_el * cos_az;
+    J(3, 5) = cos_el * cos_az;
+
+    J(4, 0) = r_dot * cos_el * cos_az - r * (-sin_el * cos_az * el_dot - cos_el * sin_az * az_dot);
+    J(4, 1) = r_dot * (-sin_el * sin_az) - r * (cos_el * (cos_az * az_dot) + sin_el * (-sin_az * el_dot));
+    J(4, 2) = cos_el * sin_az;
+    J(4, 3) = r * cos_el * cos_az;
+    J(4, 4) = -r * sin_el * sin_az;
+    J(4, 5) = cos_el * sin_az;
+
+    J(5, 0) = 0.0;
+    J(5, 1) = -r_dot * cos_el - r * (-sin_el * el_dot);
+    J(5, 2) = -sin_el;
+    J(5, 3) = 0.0;
+    J(5, 4) = -r * cos_el;
+    J(5, 5) = -sin_el;
+
+    // Bottom-right 3x3 block: d(a_cart)/d(a_sph) = J_pos
+    J(6, 6) = J(0, 0);
+    J(6, 7) = J(0, 1);
+    J(6, 8) = J(0, 2);
+
+    J(7, 6) = J(1, 0);
+    J(7, 7) = J(1, 1);
+    J(7, 8) = J(1, 2);
+
+    J(8, 6) = J(2, 0);
+    J(8, 7) = J(2, 1);
+    J(8, 8) = J(2, 2);
+
+    (void)sensor_pos;
+    return J;
+}
+
+// Jacobian of Cartesian-to-spherical 9-state conversion.
+// Used by ConstantAcceleration3D<AngleSpaceState> and SingerAcceleration3D<AngleSpaceState>.
+inline arma::mat cartesianToSphericalJacobian9(const arma::vec& x_cart,
+                                               const arma::vec3& sensor_pos) {
+    arma::mat J = arma::zeros(9, 9);
+
+    arma::vec3 rel_pos = {x_cart(0) - sensor_pos(0),
+                          x_cart(1) - sensor_pos(1),
+                          x_cart(2) - sensor_pos(2)};
+
+    double dx = rel_pos(0), dy = rel_pos(1), dz = rel_pos(2);
+    double r_horiz2 = dx * dx + dy * dy;
+    double r_horiz = std::sqrt(r_horiz2);
+    double r = arma::norm(rel_pos);
+    double r2 = r * r;
+
+    if (r_horiz > 1e-10) {
+        J(0, 0) = -dy / r_horiz2;
+        J(0, 1) = dx / r_horiz2;
+    }
+
+    if (r_horiz > 1e-10 && r > 1e-10) {
+        J(1, 0) = dz * dx / (r2 * r_horiz);
+        J(1, 1) = dz * dy / (r2 * r_horiz);
+        J(1, 2) = -r_horiz / r2;
+    }
+
+    if (r > 1e-10) {
+        J(2, 0) = dx / r;
+        J(2, 1) = dy / r;
+        J(2, 2) = dz / r;
+    }
+
+    J(3, 3) = J(0, 0);
+    J(3, 4) = J(0, 1);
+
+    J(4, 3) = J(1, 0);
+    J(4, 4) = J(1, 1);
+    J(4, 5) = J(1, 2);
+
+    J(5, 3) = J(2, 0);
+    J(5, 4) = J(2, 1);
+    J(5, 5) = J(2, 2);
+
+    J(6, 6) = J(0, 0);
+    J(6, 7) = J(0, 1);
+
+    J(7, 6) = J(1, 0);
+    J(7, 7) = J(1, 1);
+    J(7, 8) = J(1, 2);
+
+    J(8, 6) = J(2, 0);
+    J(8, 7) = J(2, 1);
+    J(8, 8) = J(2, 2);
+
+    return J;
 }
 
 }  // namespace angle_space
@@ -813,6 +1032,184 @@ private:
     }
 };
 
+// ── SingerAcceleration3D<AngleSpaceState> specialization ──
+// 9-state: [az, el, r, az_dot, el_dot, r_dot, az_ddot, el_ddot, r_ddot]
+// Follows the same pattern as ConstantAcceleration3D<AngleSpaceState>.
+
+template <>
+struct SingerAcceleration3D<AngleSpaceState> {
+    double tau = 5.0;    // correlation time (s)
+    double a_max = 3.0;  // maximum acceleration (m/s²)
+    mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
+    mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
+    mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(9);
+
+    template <typename Platform>
+    arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
+        // Convert to Cartesian, propagate with base Singer, convert back (spec:L96)
+        arma::vec9 x_cart = angle_space::sphericalToCartesian9(x, platform.position);
+
+        // Use the base Singer model propagation
+        SingerAcceleration3D<> base_model;
+        base_model.tau = tau;
+        base_model.a_max = a_max;
+        arma::vec9 x_cart_pred = base_model.f(x_cart, dt);
+
+        // Platform position at t+dt (extrapolated, spec:L96)
+        arma::vec3 platform_pos_tdt = platform.position + platform.velocity * dt;
+
+        // Convert back to spherical
+        arma::vec9 x_sph_pred = angle_space::cartesianToSpherical9(x_cart_pred,
+                                                                    platform_pos_tdt,
+                                                                    platform.velocity);
+
+        // Cache platform state and predicted Cartesian state for later Q transformation
+        platform_pos_cached = platform_pos_tdt;
+        platform_vel_cached = platform.velocity;
+        last_cartesian_state_ = x_cart_pred;
+
+        return x_sph_pred;
+    }
+
+    arma::vec f(const arma::vec& /*x*/, double /*dt*/) const {
+        throw std::runtime_error(
+            "AngleSpaceState::f() requires platform. Use f(x, dt, platform).");
+    }
+
+    template <typename Platform>
+    arma::mat F(const arma::vec& x, double dt, const Platform& platform) const {
+        // Jacobian: F_as = J_c2s * F_cart * J_s2c (spec:L98)
+        arma::vec9 x_cart = angle_space::sphericalToCartesian9(x, platform.position);
+        arma::vec3 platform_pos_tdt = platform.position + platform.velocity * dt;
+
+        // Singer base Cartesian Jacobian
+        SingerAcceleration3D<> base_model;
+        base_model.tau = tau;
+        base_model.a_max = a_max;
+        arma::mat F_cart = base_model.F(x_cart, dt);
+
+        // Predicted Cartesian state (for J_c2s computation point)
+        arma::vec9 x_cart_pred = base_model.f(x_cart, dt);
+
+        arma::mat J_s2c = angle_space::sphericalToCartesianJacobian9(x, platform.position);
+        arma::mat J_c2s = angle_space::cartesianToSphericalJacobian9(x_cart_pred, platform_pos_tdt);
+
+        return J_c2s * F_cart * J_s2c;
+    }
+
+    arma::mat F(const arma::vec& x, double dt) const {
+        (void)x;
+        (void)dt;
+        throw std::runtime_error(
+            "AngleSpaceState::F() requires platform. Use F(x, dt, platform).");
+    }
+
+    void cacheState(const arma::vec& x) {
+        (void)x;  // Caching happens in f()
+    }
+
+    arma::mat Q(double dt) const {
+        // Q_as = J * Q_cart * J^T where J is the C2S Jacobian at predicted state (spec:L100)
+        SingerAcceleration3D<> base_model;
+        base_model.tau = tau;
+        base_model.a_max = a_max;
+        arma::mat Q_cart = base_model.Q(dt);
+
+        arma::mat J_c2s = angle_space::cartesianToSphericalJacobian9(
+            last_cartesian_state_, platform_pos_cached);
+        return J_c2s * Q_cart * J_c2s.t();
+    }
+};
+
+// ── OrnsteinUhlenbeck3D<AngleSpaceState> specialization ──
+// 6-state: [az, el, r, az_dot, el_dot, r_dot]
+// Follows the same pattern as ConstantVelocity3D<AngleSpaceState>.
+
+template <>
+struct OrnsteinUhlenbeck3D<AngleSpaceState> {
+    double tau_ou = 10.0;  // velocity correlation time (s)
+    double q_ou = 1.0;     // spectral density
+    mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
+    mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
+    mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(6);
+
+    template <typename Platform>
+    arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
+        // Convert to Cartesian, propagate with base OU, convert back (spec:L96)
+        arma::vec6 x_cart = angle_space::sphericalToCartesian6(x, platform.position);
+
+        // Use the base OU model propagation
+        OrnsteinUhlenbeck3D<> base_model;
+        base_model.tau_ou = tau_ou;
+        base_model.q_ou = q_ou;
+        arma::vec6 x_cart_pred = base_model.f(x_cart, dt);
+
+        // Platform position at t+dt (extrapolated, spec:L96)
+        arma::vec3 platform_pos_tdt = platform.position + platform.velocity * dt;
+
+        // Convert back to spherical
+        arma::vec6 x_sph_pred = angle_space::cartesianToSpherical6(x_cart_pred,
+                                                                    platform_pos_tdt,
+                                                                    platform.velocity);
+
+        // Cache platform state and predicted Cartesian state for later Q transformation
+        platform_pos_cached = platform_pos_tdt;
+        platform_vel_cached = platform.velocity;
+        last_cartesian_state_ = x_cart_pred;
+
+        return x_sph_pred;
+    }
+
+    arma::vec f(const arma::vec& /*x*/, double /*dt*/) const {
+        throw std::runtime_error(
+            "AngleSpaceState::f() requires platform. Use f(x, dt, platform).");
+    }
+
+    template <typename Platform>
+    arma::mat F(const arma::vec& x, double dt, const Platform& platform) const {
+        // Jacobian: F_as = J_c2s * F_cart * J_s2c (spec:L98)
+        arma::vec6 x_cart = angle_space::sphericalToCartesian6(x, platform.position);
+        arma::vec3 platform_pos_tdt = platform.position + platform.velocity * dt;
+
+        // OU base Cartesian Jacobian
+        OrnsteinUhlenbeck3D<> base_model;
+        base_model.tau_ou = tau_ou;
+        base_model.q_ou = q_ou;
+        arma::mat F_cart = base_model.F(x_cart, dt);
+
+        // Predicted Cartesian state (for J_c2s computation point)
+        arma::vec6 x_cart_pred = base_model.f(x_cart, dt);
+
+        arma::mat J_s2c = angle_space::sphericalToCartesianJacobian6(x, platform.position);
+        arma::mat J_c2s = angle_space::cartesianToSphericalJacobian6(x_cart_pred, platform_pos_tdt);
+
+        return J_c2s * F_cart * J_s2c;
+    }
+
+    arma::mat F(const arma::vec& x, double dt) const {
+        (void)x;
+        (void)dt;
+        throw std::runtime_error(
+            "AngleSpaceState::F() requires platform. Use F(x, dt, platform).");
+    }
+
+    void cacheState(const arma::vec& x) {
+        (void)x;  // Caching happens in f()
+    }
+
+    arma::mat Q(double dt) const {
+        // Q_as = J * Q_cart * J^T where J is the C2S Jacobian at predicted state (spec:L100)
+        OrnsteinUhlenbeck3D<> base_model;
+        base_model.tau_ou = tau_ou;
+        base_model.q_ou = q_ou;
+        arma::mat Q_cart = base_model.Q(dt);
+
+        arma::mat J_c2s = angle_space::cartesianToSphericalJacobian6(
+            last_cartesian_state_, platform_pos_cached);
+        return J_c2s * Q_cart * J_c2s.t();
+    }
+};
+
 // ── state_traits specializations for AngleSpaceState ──
 
 template <>
@@ -872,6 +1269,60 @@ struct state_traits<ConstantAcceleration3D<AngleSpaceState>> {
     }
 };
 
+template <>
+struct state_traits<SingerAcceleration3D<AngleSpaceState>> {
+    static constexpr int kStateDim = 9;
+    static constexpr bool kIsCartesianVelocity = false;
+    static constexpr bool kIsAngleSpace = true;
+
+    static std::array<arma::uword, 3> positionIndices() {
+        return {{0, 1, 2}};  // az, el, r
+    }
+
+    static arma::vec3 velocity(const arma::vec& x) {
+        return x.subvec(3, 5);  // az_dot, el_dot, r_dot
+    }
+
+    static arma::mat velocityJacobian(const arma::vec& /*x*/) {
+        arma::mat J = arma::zeros(3, 9);
+        J(0, 3) = 1.0;
+        J(1, 4) = 1.0;
+        J(2, 5) = 1.0;
+        return J;
+    }
+
+    static std::vector<arma::uword> angularStateIndices() {
+        return {0, 1};  // az, el are angular
+    }
+};
+
+template <>
+struct state_traits<OrnsteinUhlenbeck3D<AngleSpaceState>> {
+    static constexpr int kStateDim = 6;
+    static constexpr bool kIsCartesianVelocity = false;
+    static constexpr bool kIsAngleSpace = true;
+
+    static std::array<arma::uword, 3> positionIndices() {
+        return {{0, 1, 2}};  // az, el, r
+    }
+
+    static arma::vec3 velocity(const arma::vec& x) {
+        return x.subvec(3, 5);  // az_dot, el_dot, r_dot
+    }
+
+    static arma::mat velocityJacobian(const arma::vec& /*x*/) {
+        arma::mat J = arma::zeros(3, 6);
+        J(0, 3) = 1.0;  // az_dot
+        J(1, 4) = 1.0;  // el_dot
+        J(2, 5) = 1.0;  // r_dot
+        return J;
+    }
+
+    static std::vector<arma::uword> angularStateIndices() {
+        return {0, 1};  // az, el are angular
+    }
+};
+
 // Constexpr definitions
 constexpr int state_traits<ConstantVelocity3D<AngleSpaceState>>::kStateDim;
 constexpr bool state_traits<ConstantVelocity3D<AngleSpaceState>>::kIsCartesianVelocity;
@@ -880,6 +1331,14 @@ constexpr bool state_traits<ConstantVelocity3D<AngleSpaceState>>::kIsAngleSpace;
 constexpr int state_traits<ConstantAcceleration3D<AngleSpaceState>>::kStateDim;
 constexpr bool state_traits<ConstantAcceleration3D<AngleSpaceState>>::kIsCartesianVelocity;
 constexpr bool state_traits<ConstantAcceleration3D<AngleSpaceState>>::kIsAngleSpace;
+
+constexpr int state_traits<SingerAcceleration3D<AngleSpaceState>>::kStateDim;
+constexpr bool state_traits<SingerAcceleration3D<AngleSpaceState>>::kIsCartesianVelocity;
+constexpr bool state_traits<SingerAcceleration3D<AngleSpaceState>>::kIsAngleSpace;
+
+constexpr int state_traits<OrnsteinUhlenbeck3D<AngleSpaceState>>::kStateDim;
+constexpr bool state_traits<OrnsteinUhlenbeck3D<AngleSpaceState>>::kIsCartesianVelocity;
+constexpr bool state_traits<OrnsteinUhlenbeck3D<AngleSpaceState>>::kIsAngleSpace;
 
 }  // namespace stt
 

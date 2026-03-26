@@ -4,7 +4,7 @@
 #include <stt/models/motion/singer_acceleration.hpp>
 #include <stt/models/motion/ornstein_uhlenbeck.hpp>
 #include <stt/models/motion/constant_turn_rate.hpp>
-// #include <stt/models/motion/angle_space_state.hpp>  // Has pre-existing compilation errors
+#include <stt/models/motion/angle_space_state.hpp>
 #include <stt/models/motion/imm.hpp>
 #include <stt/models/motion/state_traits.hpp>
 #include <stt/platform/truth_platform.hpp>
@@ -529,5 +529,28 @@ TEST(IMMTest, ModelProbabilityUpdate) {
     EXPECT_GT(probs(0), probs(1));
 }
 
-// NOTE: AngleSpaceState tests removed - that file has pre-existing compilation errors
-// and is not part of the IMM (Stage 7 Task 3) implementation
+// ── AngleSpaceState tests ──
+
+TEST(AngleSpaceTest, CVAngleSpaceDimension) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    EXPECT_EQ(state_traits<CV_AS>::kStateDim, 6);
+    EXPECT_TRUE(state_traits<CV_AS>::kIsAngleSpace);
+    EXPECT_FALSE(state_traits<CV_AS>::kIsCartesianVelocity);
+}
+
+TEST(AngleSpaceTest, PositionIndicesAreAngles) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    auto idx = state_traits<CV_AS>::positionIndices();
+    EXPECT_EQ(idx[0], 0u);  // az
+    EXPECT_EQ(idx[1], 1u);  // el
+    EXPECT_EQ(idx[2], 2u);  // r
+}
+
+TEST(AngleSpaceTest, PredictRequiresPlatform) {
+    // The 2-argument f(x, dt) overload requires a platform and throws (spec:L96)
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    CV_AS model;
+    arma::vec x0 = {0.5, 0.2, 5000.0, 0.01, -0.005, 10.0};
+    // Calling f without platform should throw std::runtime_error
+    EXPECT_THROW(model.f(x0, 1.0), std::runtime_error);
+}

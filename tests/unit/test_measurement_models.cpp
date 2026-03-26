@@ -347,3 +347,25 @@ TEST(AngleSpaceStateMeasurementTest, ConstHMatrixAzElRange) {
 
     EXPECT_NEAR(arma::norm(H1 - H2, "fro"), 0.0, 1e-12);
 }
+
+// Test matching the plan's AngleSpaceTest suite name (spec:L735-752)
+TEST(AngleSpaceTest, MeasurementDirectExtraction) {
+    // AzElRange + AngleSpaceState should directly extract from state (spec:L735-752)
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    AzElRange<NED> meas;
+    arma::vec x = {0.5, 0.2, 5000.0, 0.01, -0.005, 10.0};  // [az, el, r, rates]
+    TruthPlatform platform({0, 0, 0});
+
+    arma::vec z = meas.template h<CV_AS>(x, platform);
+    EXPECT_NEAR(z(0), 0.5, 1e-12);    // az direct
+    EXPECT_NEAR(z(1), 0.2, 1e-12);    // el direct
+    EXPECT_NEAR(z(2), 5000.0, 1e-12); // r direct
+
+    // H should be a selection matrix (spec:L752)
+    arma::mat H = meas.template H<CV_AS>(x, platform);
+    arma::mat H_expected = arma::zeros(3, 6);
+    H_expected(0, 0) = 1.0;  // az
+    H_expected(1, 1) = 1.0;  // el
+    H_expected(2, 2) = 1.0;  // r
+    EXPECT_NEAR(arma::norm(H - H_expected, "fro"), 0.0, 1e-12);
+}
