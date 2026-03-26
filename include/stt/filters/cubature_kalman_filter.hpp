@@ -13,6 +13,7 @@
 #include <stt/filters/filter_base.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
+#include <cmath>
 
 namespace stt {
 

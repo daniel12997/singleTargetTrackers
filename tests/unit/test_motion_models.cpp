@@ -241,6 +241,8 @@ TEST(SingerAccelerationTest, ReducesToCAForLargeTau) {
     // acc -> 2.0
     EXPECT_NEAR(xp(3), 12.0, 0.01);
     EXPECT_NEAR(xp(6), 2.0, 0.01);
+    // Position should advance by v*dt + 0.5*a*dt^2
+    EXPECT_NEAR(xp(0), 0.0 + 10.0*1.0 + 0.5*2.0*1.0*1.0, 0.1);  // ~11.0
 }
 
 TEST(SingerAccelerationTest, ProcessNoiseVanLoan) {
