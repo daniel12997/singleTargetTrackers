@@ -88,6 +88,6 @@ TEST(SchmidtKFTest, WiderCovarianceThanEKF) {
         ekf.update(z, R, platform);
     }
 
-    // SchmidtKF covariance should be at least as large (wider uncertainty)
-    EXPECT_GE(arma::trace(skf.getCovariance()), arma::trace(ekf.getCovariance()) - 1e-6);
+    // SchmidtKF covariance should be larger (wider uncertainty)
+    EXPECT_GT(arma::trace(skf.getCovariance()), arma::trace(ekf.getCovariance()));
 }

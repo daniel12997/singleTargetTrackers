@@ -123,6 +123,7 @@ private:
                 L_.col(i) *= -1.0;
             }
         }
+        Base::P_ = L_ * L_.t();  // Keep Base::P_ in sync for gate()
     }
 
     // -----------------------------------------------------------------------
@@ -214,6 +215,7 @@ private:
                 L_.col(i) *= -1.0;
             }
         }
+        Base::P_ = L_ * L_.t();  // Keep Base::P_ in sync for gate()
     }
 };
 

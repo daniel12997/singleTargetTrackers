@@ -15,21 +15,35 @@ TEST(MeasNoisePropTest, IntegrationWithEKF) {
     EKFParams<ConstantVelocity3D<>> params;
     params.q = 1.0;
 
-    EKF<ConstantVelocity3D<>, AzElRange<NED>> tracker(params);
-    tracker.setState({5000, 3000, -1000, 10, 5, -2}, arma::eye(6, 6) * 500.0);
+    // Run scenario with TruthPlatform (zero uncertainty)
+    EKF<ConstantVelocity3D<>, AzElRange<NED>> tracker_truth(params);
+    tracker_truth.setState({5000, 3000, -1000, 10, 5, -2}, arma::eye(6, 6) * 500.0);
 
-    CovariancePlatform<MeasNoiseProp> platform({0, 0, 0}, {0, 0, 0}, arma::eye(3, 3) * 25.0);
+    // Run scenario with CovariancePlatform<MeasNoiseProp> (nonzero uncertainty)
+    EKF<ConstantVelocity3D<>, AzElRange<NED>> tracker_cov(params);
+    tracker_cov.setState({5000, 3000, -1000, 10, 5, -2}, arma::eye(6, 6) * 500.0);
+
+    TruthPlatform truth_platform({0, 0, 0});
+    CovariancePlatform<MeasNoiseProp> cov_platform({0, 0, 0}, {0, 0, 0}, arma::eye(3, 3) * 25.0);
     arma::mat R = arma::diagmat(arma::vec({0.001, 0.001, 10.0}));
 
-    tracker.predict(1.0);
-    arma::vec x = tracker.getState();
+    // Predict and update both trackers with same measurement
+    tracker_truth.predict(1.0);
+    tracker_cov.predict(1.0);
+
+    arma::vec x = tracker_truth.getState();
     double r = arma::norm(x.subvec(0, 2));
     double az = std::atan2(x(1), x(0));
     double el = std::atan2(-x(2), std::sqrt(x(0)*x(0)+x(1)*x(1)));
-    tracker.update({az, el, r}, R, platform);
 
-    // Should work without error, covariance should be larger than with TruthPlatform
-    EXPECT_TRUE(tracker.getState().is_finite());
+    tracker_truth.update({az, el, r}, R, truth_platform);
+    tracker_cov.update({az, el, r}, R, cov_platform);
+
+    // Covariance trace with uncertainty should be larger than without
+    double trace_truth = arma::trace(tracker_truth.getCovariance());
+    double trace_cov = arma::trace(tracker_cov.getCovariance());
+    EXPECT_GT(trace_cov, trace_truth);
+    EXPECT_TRUE(tracker_cov.getState().is_finite());
 }
 
 // Test Task 2: AugmentedState
