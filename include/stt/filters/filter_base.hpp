@@ -20,6 +20,7 @@
 #include <stt/platform/truth_platform.hpp>
 #include <stt/platform/augmented_state.hpp>
 #include <stt/platform/covariance_platform.hpp>
+#include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <stt/models/motion/state_traits.hpp>
 
@@ -39,6 +40,10 @@ public:
     // State dimension and measurement dimension
     static constexpr int kStateDim = state_traits<MotionModel>::kStateDim;
     static constexpr int kMeasDim = MeasurementModel::kMeasDim;
+
+    // Mutual exclusivity check
+    static_assert(!(is_augmented_state<PlatformPolicy>::value && is_considered_state<PlatformPolicy>::value),
+        "AugmentedState and ConsideredState are mutually exclusive (spec:L329)");
 
     // Move semantics: move-only class
     FilterBase(FilterBase&&) = default;
@@ -60,17 +65,22 @@ public:
 
     // Get state estimate (target-only for AugmentedState, full state otherwise)
     arma::vec getState() const {
-        return getStateImpl(std::is_same<PlatformPolicy, NonePlatform>{});
+        return getStateImpl(is_augmented_state<PlatformPolicy>{});
     }
 
     // Get state estimate covariance (target-only for AugmentedState, full covariance otherwise)
     arma::mat getCovariance() const {
-        return getCovarianceImpl(std::is_same<PlatformPolicy, NonePlatform>{});
+        return getCovarianceImpl(is_augmented_state<PlatformPolicy>{});
     }
 
     // Get sensor state (only for AugmentedState)
     arma::vec getSensorState() const {
         return getSensorStateImpl(is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Get sensor covariance (only for AugmentedState)
+    arma::mat getSensorCovariance() const {
+        return getSensorCovarianceImpl(is_augmented_state<PlatformPolicy>{});
     }
 
     // Get innovation from last update (zero if no update yet)
@@ -161,24 +171,24 @@ protected:
     }
 
 private:
-    // Helper: getState implementation for non-AugmentedState (returns full state)
-    arma::vec getStateImpl(std::true_type) const {
-        return x_;
-    }
-
     // Helper: getState implementation for AugmentedState (returns target-only portion)
-    arma::vec getStateImpl(std::false_type) const {
+    arma::vec getStateImpl(std::true_type) const {
         return x_.subvec(0, kStateDim - 1);
     }
 
-    // Helper: getCovariance implementation for non-AugmentedState (returns full covariance)
-    arma::mat getCovarianceImpl(std::true_type) const {
-        return P_;
+    // Helper: getState implementation for non-AugmentedState and ConsideredState (returns full state)
+    arma::vec getStateImpl(std::false_type) const {
+        return x_;
     }
 
     // Helper: getCovariance implementation for AugmentedState (returns target-only portion)
-    arma::mat getCovarianceImpl(std::false_type) const {
+    arma::mat getCovarianceImpl(std::true_type) const {
         return P_.submat(0, 0, kStateDim - 1, kStateDim - 1);
+    }
+
+    // Helper: getCovariance implementation for non-AugmentedState and ConsideredState (returns full covariance)
+    arma::mat getCovarianceImpl(std::false_type) const {
+        return P_;
     }
 
     // Helper: getSensorState implementation for AugmentedState
@@ -190,6 +200,19 @@ private:
     // Helper: getSensorState implementation for non-AugmentedState (returns empty vector)
     arma::vec getSensorStateImpl(std::false_type) const {
         return arma::vec();
+    }
+
+    // Helper: getSensorCovariance implementation for AugmentedState
+    arma::mat getSensorCovarianceImpl(std::true_type) const {
+        const arma::uword n = kStateDim;
+        const arma::uword total = P_.n_rows;
+        if (total <= n) return arma::mat();
+        return P_.submat(n, n, total-1, total-1);
+    }
+
+    // Helper: getSensorCovariance implementation for non-AugmentedState (returns empty matrix)
+    arma::mat getSensorCovarianceImpl(std::false_type) const {
+        return arma::mat();
     }
 };
 

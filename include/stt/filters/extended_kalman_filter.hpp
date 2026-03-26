@@ -181,7 +181,6 @@ private:
     template <typename Platform>
     void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
                                    const Platform& platform, std::true_type) {
-        const int augDim = PlatformPolicy::kAugDim;
         const int targetDim = Base::kStateDim;
 
         // Extract target-only state for measurement function
@@ -191,8 +190,9 @@ private:
         arma::mat H_target = Base::measModel_.template H<MotionModel>(x_target, platform);
         arma::vec z_pred = Base::measModel_.template h<MotionModel>(x_target, platform);
 
-        // Build augmented H matrix [H_target | 0] (sensor columns are zero)
-        arma::mat H = arma::join_horiz(H_target, arma::zeros(H_target.n_rows, augDim));
+        // Build augmented H matrix [H_target | -Jp] (sensor columns filled with -Jp)
+        arma::mat Jp = Base::measModel_.template Jp<MotionModel>(x_target, platform);
+        arma::mat H = arma::join_horiz(H_target, -Jp);
 
         // Compute R_effective for MeasNoiseProp
         arma::mat R_effective = computeREffectiveAugmented(z, R, platform, x_target);

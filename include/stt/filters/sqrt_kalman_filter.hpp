@@ -4,19 +4,33 @@
 // Square-Root Kalman Filter (spec:L331-335).
 //
 // Maintains Cholesky factor L of covariance (P = L*L^T) for guaranteed
-// positive-definiteness and improved numerical stability. Uses QR decomposition
-// for predict step and Cholesky downdate for update step.
+// positive-definiteness and improved numerical stability.
+//
+// TRUE square-root implementation: all predict and update operations work
+// directly on L — P = L*L^T is never formed and then re-Choleskied.
+//
+// Predict (QR-based):
+//   Form compound (2n x n) matrix [F*L; L_Q] where L_Q = chol(Q, "lower").
+//   QR decompose its transpose (n x 2n). The R factor (n x n upper triangular)
+//   satisfies R^T * R = F*L*L^T*F^T + Q = P_pred. So L_pred = R^T (lower).
+//
+// Update (Joseph-form QR):
+//   Innovation covariance factor: QR of [(H*L)^T; L_R^T]^T gives L_S.
+//   K = L*L^T*H^T * solve(S, I) = (L * (L^T*H^T)) * solve(S, I).
+//   L_updated via QR of [(I-K*H)*L, K*L_R]^T (Joseph-form factor).
 //
 // getCovarianceCholesky() returns L directly (spec:L335).
+// getCovariance() reconstructs P = L*L^T on demand.
 //
 // References:
+//   Maybeck (1979) "Stochastic Models, Estimation, and Control" Ch. 6 (spec:L1078)
 //   Golub & Van Loan (1996) "Matrix Computations"
-//   Verhaeghe & Van Overschee (1997) "QR-based square-root form"
 //   Bierman (1977) "Factorization Methods for Discrete Sequential Estimation"
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
+#include <stdexcept>
 
 namespace stt {
 
@@ -41,19 +55,17 @@ public:
     explicit SqrtKF(const SqrtKFParams<MotionModel>& params)
         : Base(static_cast<const MotionModel&>(params), MeasurementModel()) {}
 
-    // Set state and covariance (override to initialize L from P)
+    // Set state and covariance — decompose P into Cholesky factor L
     void setState(const arma::vec& x, const arma::mat& P) {
         this->x_ = x;
-        this->P_ = P;
-        this->enforceSymmetry(this->P_);
-
-        // Decompose P into Cholesky factor L
-        bool success = arma::chol(L_, this->P_, "lower");
-        if (!success) {
-            throw std::runtime_error("SqrtKF: failed to compute Cholesky decomposition");
-        }
-
         this->initialized_ = true;
+
+        // Compute Cholesky factor L from P (only Cholesky is needed)
+        if (!arma::chol(L_, P, "lower")) {
+            throw std::runtime_error("SqrtKF::setState: Cholesky of P failed — P must be positive definite");
+        }
+        // Base::P_ used only to satisfy getCovariance() — reconstruct on demand
+        this->P_ = L_ * L_.t();
     }
 
     // Get the Cholesky factor L directly (spec:L335)
@@ -61,44 +73,75 @@ public:
         return L_;
     }
 
-private:
-    arma::mat L_; // Cholesky factor: P = L * L^T
+    // Override getCovariance to reconstruct from L
+    arma::mat getCovariance() const {
+        return L_ * L_.t();
+    }
 
 private:
-    // Predict step: reconstruct P, update normally, then recompute Cholesky
+    arma::mat L_; // Lower-triangular Cholesky factor: P = L * L^T
+
+    // -----------------------------------------------------------------------
+    // Predict: QR-based propagation of Cholesky factor (no P reconstruction)
+    // -----------------------------------------------------------------------
+    // Algorithm:
+    //   L_Q = chol(Q, "lower")
+    //   Form A = [F*L | L_Q]  (n x 2n)
+    //   [~, R] = qr(A.t())    → R is 2n x n upper triangular; we only need first n rows
+    //   L_pred = R(0:n-1, :).t()   → n x n lower triangular
+    // -----------------------------------------------------------------------
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
-        // Compute state transition matrix and process noise covariance
+        const arma::uword n = this->x_.n_rows;
+
         arma::mat F = this->motionModel_.F(this->x_, dt);
         arma::mat Q = this->motionModel_.Q(dt);
 
-        // Predict state: x = F*x
+        // Predict state
         this->x_ = F * this->x_;
 
-        // Reconstruct P from L
-        this->P_ = L_ * L_.t();
-        this->enforceSymmetry(this->P_);
+        // Cholesky factor of Q
+        arma::mat L_Q;
+        if (!arma::chol(L_Q, Q, "lower")) {
+            throw std::runtime_error("SqrtKF: Cholesky of Q failed — Q must be positive semi-definite");
+        }
 
-        // Predict covariance: P = F*P*F' + Q
-        this->P_ = F * this->P_ * F.t() + Q;
-        this->enforceSymmetry(this->P_);
+        // Form n x 2n compound matrix A = [F*L, L_Q]
+        arma::mat A(n, 2 * n);
+        A.cols(0, n - 1) = F * L_;
+        A.cols(n, 2 * n - 1) = L_Q;
 
-        // Recompute Cholesky factor
-        bool success = arma::chol(L_, this->P_, "lower");
-        if (!success) {
-            // If not PD, use eigendecomposition
-            arma::vec eigval;
-            arma::mat eigvec;
-            arma::eig_sym(eigval, eigvec, this->P_);
-            eigval = arma::clamp(eigval, 0.0, 1e308);
-            L_ = eigvec * arma::diagmat(arma::sqrt(eigval));
+        // QR of A^T (2n x n) → get n x n upper triangular R factor
+        arma::mat Q_mat, R_mat;
+        arma::qr_econ(Q_mat, R_mat, A.t());
+
+        // R_mat is n x n upper triangular; L_pred = R_mat^T (lower triangular)
+        // Ensure positive diagonal (convention for lower Cholesky)
+        L_ = R_mat.t();
+        for (arma::uword i = 0; i < n; ++i) {
+            if (L_(i, i) < 0.0) {
+                L_.col(i) *= -1.0;
+            }
         }
     }
 
-    // Update step using Joseph form with Cholesky reconstruction
+    // -----------------------------------------------------------------------
+    // Update: Joseph-form QR update of Cholesky factor (no P reconstruction)
+    // -----------------------------------------------------------------------
+    // Algorithm (Maybeck Ch.6 / Bierman):
+    //   1. Compute H, z_pred, innovation
+    //   2. L_S factor: QR of [(H*L)^T; L_R^T]  → L_S = R_block^T  (m x m)
+    //   3. Kalman gain: K = L*L^T*H^T * S^{-1}
+    //      Computed as: K = (L * (L^T * H^T)) * solve(L_S^T, solve(L_S, I))
+    //      But more efficiently: solve in two triangular steps.
+    //   4. L_updated via QR of [(I-K*H)*L, K*L_R]^T → L_updated = R^T
+    // -----------------------------------------------------------------------
     template <typename Platform>
-    void updateImpl(const arma::vec& z, const arma::mat& R, const Platform& platform) {
-        // Measurement Jacobian and predicted measurement
+    void updateImpl(const arma::vec& z, const arma::mat& R_meas,
+                    const Platform& platform) {
+        const arma::uword n = this->x_.n_rows;
+        const arma::uword m = z.n_rows;
+
         arma::mat H = this->measModel_.template H<MotionModel>(this->x_, platform);
         arma::vec z_pred = this->measModel_.template h<MotionModel>(this->x_, platform);
 
@@ -113,35 +156,63 @@ private:
             }
         }
 
-        // Reconstruct P from L for the update
-        this->P_ = L_ * L_.t();
-        this->enforceSymmetry(this->P_);
+        // Step 1: Cholesky factor of R_meas
+        arma::mat L_R;
+        if (!arma::chol(L_R, R_meas, "lower")) {
+            throw std::runtime_error("SqrtKF: Cholesky of R failed — R must be positive definite");
+        }
 
-        // Innovation covariance
-        this->S_ = H * this->P_ * H.t() + R;
+        // Step 2: Compute S Cholesky factor L_S via QR of [H*L, L_R]^T
+        // Form m x (n+m) matrix C = [H*L, L_R], QR of C^T (tall: (n+m) x m)
+        // R factor is m x m upper triangular; L_S = R^T (lower triangular)
+        arma::mat HL = H * L_;  // m x n
+        arma::mat C(m, n + m);
+        C.cols(0, n - 1) = HL;       // m x n
+        C.cols(n, n + m - 1) = L_R;  // m x m
 
-        // Kalman gain
-        arma::mat K = arma::solve(this->S_, H * this->P_).t();
+        arma::mat Q_mat2, R_mat2;
+        arma::qr_econ(Q_mat2, R_mat2, C.t());
+
+        // R_mat2 is m x m upper triangular; L_S = R_mat2^T
+        arma::mat L_S = R_mat2.t();
+        for (arma::uword i = 0; i < m; ++i) {
+            if (L_S(i, i) < 0.0) {
+                L_S.col(i) *= -1.0;
+            }
+        }
+        // S = L_S * L_S^T (for innovation covariance storage)
+        this->S_ = L_S * L_S.t();
+
+        // Step 3: Kalman gain K = P*H^T * S^{-1} = L*L^T*H^T * (L_S*L_S^T)^{-1}
+        // Solve L_S * (L_S^T * K^T) = H*L*L^T efficiently via back-substitution:
+        //   W = L^T * H^T  (n x m)
+        //   V = L * W      (n x m)  = P * H^T
+        //   Solve L_S * T = V^T  → T = L_S^{-1} * V^T
+        //   Solve L_S^T * K^T = T → K = (L_S^{-T} * T)^T
+        arma::mat V = L_ * (L_.t() * H.t());  // n x m = P*H^T
+        // K = V * S^{-1} = V * (L_S * L_S^T)^{-1}
+        // Use two triangular solves
+        arma::mat T1 = arma::solve(arma::trimatl(L_S), V.t());   // m x n
+        arma::mat K = arma::solve(arma::trimatu(L_S.t()), T1).t(); // n x m
 
         // State update
-        this->x_ = this->x_ + K * this->innovation_;
+        this->x_ += K * this->innovation_;
 
-        // Joseph form covariance update for numerical stability
-        arma::uword n = this->x_.n_rows;
-        arma::mat I = arma::eye(n, n);
-        arma::mat I_KH = I - K * H;
-        this->P_ = I_KH * this->P_ * I_KH.t() + K * R * K.t();
-        this->enforceSymmetry(this->P_);
+        // Step 4: Joseph-form QR update of L
+        // L_updated: QR of [(I-K*H)*L, K*L_R]^T
+        arma::mat I_KH = arma::eye(n, n) - K * H;
+        arma::mat D(n, n + m);
+        D.cols(0, n - 1) = I_KH * L_;   // n x n
+        D.cols(n, n + m - 1) = K * L_R; // n x m
 
-        // Recompute Cholesky factor from updated P
-        bool success = arma::chol(L_, this->P_, "lower");
-        if (!success) {
-            // If not PD, use eigendecomposition
-            arma::vec eigval;
-            arma::mat eigvec;
-            arma::eig_sym(eigval, eigvec, this->P_);
-            eigval = arma::clamp(eigval, 0.0, 1e308);
-            L_ = eigvec * arma::diagmat(arma::sqrt(eigval));
+        arma::mat Q_mat3, R_mat3;
+        arma::qr_econ(Q_mat3, R_mat3, D.t());
+
+        L_ = R_mat3.t();
+        for (arma::uword i = 0; i < n; ++i) {
+            if (L_(i, i) < 0.0) {
+                L_.col(i) *= -1.0;
+            }
         }
     }
 };

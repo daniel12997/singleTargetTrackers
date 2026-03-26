@@ -69,16 +69,9 @@ public:
         Base::setState(x, P);
 
         // Initialize information form: Y = inv(P), y = Y*x
-        try {
-            Y_ = arma::inv(P);
-            y_ = Y_ * x;
-            Y_valid_ = true;
-        } catch (...) {
-            // If inversion fails (singular matrix), mark as invalid
-            Y_valid_ = false;
-            Y_ = arma::zeros(Base::kStateDim, Base::kStateDim);
-            y_ = arma::zeros(Base::kStateDim);
-        }
+        Y_ = arma::inv(P);
+        y_ = Y_ * x;
+        Y_valid_ = true;
     }
 
     // Get information matrix (spec:L291)
@@ -98,14 +91,8 @@ private:
 
         // Convert from information form to covariance form
         // P = inv(Y), x = inv(Y) * y = P * y
-        try {
-            this->P_ = arma::inv(Y_);
-            this->x_ = this->P_ * y_;
-        } catch (...) {
-            // Singularity in information matrix — cannot proceed
-            Y_valid_ = false;
-            return;
-        }
+        this->P_ = arma::inv(Y_);
+        this->x_ = this->P_ * y_;
 
         // Standard linear predict: x = F*x, P = F*P*F' + Q
         arma::mat F = this->motionModel_.F(this->x_, dt);
@@ -116,15 +103,9 @@ private:
         this->enforceSymmetry(this->P_);
 
         // Convert back to information form
-        try {
-            Y_ = arma::inv(this->P_);
-            y_ = Y_ * this->x_;
-            Y_valid_ = true;
-        } catch (...) {
-            Y_valid_ = false;
-            Y_ = arma::zeros(Base::kStateDim, Base::kStateDim);
-            y_ = arma::zeros(Base::kStateDim);
-        }
+        Y_ = arma::inv(this->P_);
+        y_ = Y_ * this->x_;
+        Y_valid_ = true;
     }
 
     // Update step: additive in information domain (spec:L279-280)
@@ -153,34 +134,22 @@ private:
         // Compute innovation covariance for storage (spec:L69)
         // S = H*P*H' + R
         // Since P = inv(Y), we need to compute it from Y
-        arma::mat P_current;
-        try {
-            P_current = arma::inv(Y_);
-        } catch (...) {
-            Y_valid_ = false;
-            return;
-        }
+        arma::mat P_current = arma::inv(Y_);
         this->S_ = H * P_current * H.t() + R;
 
         // Additive information update (spec:L279-280):
         // Y += H^T * R^{-1} * H
         // y += H^T * R^{-1} * z
-        try {
-            arma::mat R_inv = arma::inv(R);
-            Y_ = Y_ + H.t() * R_inv * H;
-            y_ = y_ + H.t() * R_inv * z;
+        arma::mat R_inv = arma::inv(R);
+        Y_ = Y_ + H.t() * R_inv * H;
+        y_ = y_ + H.t() * R_inv * z;
 
-            // Recover state from information form
-            this->P_ = arma::inv(Y_);
-            this->x_ = this->P_ * y_;
+        // Recover state from information form
+        this->P_ = arma::inv(Y_);
+        this->x_ = this->P_ * y_;
 
-            this->enforceSymmetry(this->P_);
-            Y_valid_ = true;
-        } catch (...) {
-            Y_valid_ = false;
-            Y_ = arma::zeros(Base::kStateDim, Base::kStateDim);
-            y_ = arma::zeros(Base::kStateDim);
-        }
+        this->enforceSymmetry(this->P_);
+        Y_valid_ = true;
     }
 };
 
