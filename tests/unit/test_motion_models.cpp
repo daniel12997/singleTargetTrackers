@@ -509,12 +509,16 @@ TEST(IMMTest, ModelProbabilityUpdate) {
     imm.subModelInnovationCovs.resize(2);
 
     // First model: small innovation (good likelihood)
-    imm.subModelInnovations[0] = arma::vec({0.01, 0.01, 10.0});
-    imm.subModelInnovationCovs[0] = arma::eye(3, 3) * 0.01;
+    // d2_1 = (0.1^2 + 0.1^2 + 1^2) / 1.0 = 1.02
+    // likelihood_1 = exp(-0.51) ≈ 0.6
+    imm.subModelInnovations[0] = arma::vec({0.1, 0.1, 1.0});
+    imm.subModelInnovationCovs[0] = arma::eye(3, 3) * 1.0;
 
     // Second model: large innovation (poor likelihood)
-    imm.subModelInnovations[1] = arma::vec({1.0, 1.0, 100.0});
-    imm.subModelInnovationCovs[1] = arma::eye(3, 3) * 0.01;
+    // d2_2 = (1.0^2 + 1.0^2 + 3.0^2) / 1.0 = 11.0
+    // likelihood_2 = exp(-5.5) ≈ 0.0041
+    imm.subModelInnovations[1] = arma::vec({1.0, 1.0, 3.0});
+    imm.subModelInnovationCovs[1] = arma::eye(3, 3) * 1.0;
 
     // Update probabilities
     imm.updateModelProbs();
