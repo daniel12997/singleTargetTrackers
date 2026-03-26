@@ -28,6 +28,11 @@ struct RangeRate {
 
     template <typename MotionModel, typename Platform>
     arma::vec h(const arma::vec& x, const Platform& platform) const {
+        // For AngleSpaceState, direct extraction (spec:L735-757)
+        // Range rate is always at index 5 for both 6-state and 9-state
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            return arma::vec({x(5)});  // r_dot directly
+        }
         return arma::vec({
             meas::rangeRate<MotionModel, Frame>(x, platform)
         });
@@ -36,6 +41,14 @@ struct RangeRate {
     template <typename MotionModel, typename Platform>
     arma::mat H(const arma::vec& x, const Platform& platform) const {
         arma::mat Hmat(1, state_traits<MotionModel>::kStateDim);
+
+        // For AngleSpaceState, H is a constant selection matrix
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            Hmat.zeros();
+            Hmat(0, 5) = 1.0;  // r_dot
+            return Hmat;
+        }
+
         Hmat.row(0) = meas::rangeRateJacobian<MotionModel, Frame>(x, platform);
         return Hmat;
     }

@@ -49,6 +49,11 @@ struct AzElRange {
     // etc. Each frame specialization applies the correct convention.
     template <typename MotionModel, typename Platform>
     arma::vec h(const arma::vec& x, const Platform& platform) const {
+        // For AngleSpaceState, direct extraction (spec:L735-757)
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            return arma::vec({x(0), x(1), x(2)});  // [az, el, r] directly
+        }
+        // For Cartesian-state models
         return arma::vec({
             meas::azimuthNED<MotionModel>(x, platform),
             meas::elevationNED<MotionModel>(x, platform),
@@ -59,6 +64,17 @@ struct AzElRange {
     template <typename MotionModel, typename Platform>
     arma::mat H(const arma::vec& x, const Platform& platform) const {
         arma::mat Hmat(3, state_traits<MotionModel>::kStateDim);
+
+        // For AngleSpaceState, H is a constant selection matrix (spec:L752)
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            Hmat.zeros();
+            Hmat(0, 0) = 1.0;  // az
+            Hmat(1, 1) = 1.0;  // el
+            Hmat(2, 2) = 1.0;  // r
+            return Hmat;
+        }
+
+        // For Cartesian-state models
         Hmat.row(0) = meas::azimuthJacobianNED<MotionModel>(x, platform);
         Hmat.row(1) = meas::elevationJacobianNED<MotionModel>(x, platform);
         Hmat.row(2) = meas::rangeJacobian<MotionModel, Frame>(x, platform);

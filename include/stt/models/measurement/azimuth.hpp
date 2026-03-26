@@ -33,6 +33,10 @@ struct Azimuth {
 
     template <typename MotionModel, typename Platform>
     arma::vec h(const arma::vec& x, const Platform& platform) const {
+        // For AngleSpaceState, direct extraction (spec:L735-757)
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            return arma::vec({x(0)});  // az directly
+        }
         return arma::vec({
             meas::azimuthNED<MotionModel>(x, platform)
         });
@@ -41,6 +45,14 @@ struct Azimuth {
     template <typename MotionModel, typename Platform>
     arma::mat H(const arma::vec& x, const Platform& platform) const {
         arma::mat Hmat(1, state_traits<MotionModel>::kStateDim);
+
+        // For AngleSpaceState, H is a constant selection matrix
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            Hmat.zeros();
+            Hmat(0, 0) = 1.0;  // az
+            return Hmat;
+        }
+
         Hmat.row(0) = meas::azimuthJacobianNED<MotionModel>(x, platform);
         return Hmat;
     }

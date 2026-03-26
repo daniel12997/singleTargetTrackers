@@ -17,6 +17,7 @@
 #include <stt/models/measurement/azimuth_elevation_range_range_rate.hpp>
 #include <stt/models/measurement/variable_measurement.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
+#include <stt/models/motion/angle_space_state.hpp>
 #include <stt/platform/truth_platform.hpp>
 #include <gtest/gtest.h>
 #include <armadillo>
@@ -252,4 +253,97 @@ TEST(MeasModelsTest, AllJacobians) {
     verifyJacobian<AzRangeRangeRate<NED>>();
     verifyJacobian<ElRangeRangeRate<NED>>();
     verifyJacobian<AzElRangeRangeRate<NED>>();
+}
+
+// ── AngleSpaceState Measurement Tests ──
+
+TEST(AngleSpaceStateMeasurementTest, DirectExtractionAzElRange) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    AzElRange<NED> meas;
+
+    // In angle space, state is [az, el, r, az_dot, el_dot, r_dot]
+    arma::vec x = {0.5, 0.2, 5000.0, 0.01, -0.005, 10.0};
+    TruthPlatform platform({0, 0, 0});
+
+    // h(x) should directly extract [az, el, r]
+    arma::vec z = meas.template h<CV_AS>(x, platform);
+    EXPECT_EQ(z.n_rows, 3u);
+    EXPECT_NEAR(z(0), 0.5, 1e-12);      // az direct
+    EXPECT_NEAR(z(1), 0.2, 1e-12);      // el direct
+    EXPECT_NEAR(z(2), 5000.0, 1e-12);   // r direct
+}
+
+TEST(AngleSpaceStateMeasurementTest, HMatrixIsSelectionMatrix) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    AzElRange<NED> meas;
+
+    arma::vec x = {0.5, 0.2, 5000.0, 0.01, -0.005, 10.0};
+    TruthPlatform platform({0, 0, 0});
+
+    // H should be a selection matrix for direct extraction
+    arma::mat H = meas.template H<CV_AS>(x, platform);
+    EXPECT_EQ(H.n_rows, 3u);
+    EXPECT_EQ(H.n_cols, 6u);
+
+    // H should have exactly one 1.0 per row and zeros elsewhere
+    arma::mat H_expected = arma::zeros(3, 6);
+    H_expected(0, 0) = 1.0;  // az
+    H_expected(1, 1) = 1.0;  // el
+    H_expected(2, 2) = 1.0;  // r
+
+    EXPECT_NEAR(arma::norm(H - H_expected, "fro"), 0.0, 1e-12);
+}
+
+TEST(AngleSpaceStateMeasurementTest, AzimuthExtraction) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    Azimuth<NED> meas;
+
+    arma::vec x = {0.75, 0.15, 6000.0, 0.005, -0.002, 5.0};
+    TruthPlatform platform({0, 0, 0});
+
+    // h(x) should extract az directly
+    arma::vec z = meas.template h<CV_AS>(x, platform);
+    EXPECT_EQ(z.n_rows, 1u);
+    EXPECT_NEAR(z(0), 0.75, 1e-12);
+}
+
+TEST(AngleSpaceStateMeasurementTest, RangeExtraction) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    Range<NED> meas;
+
+    arma::vec x = {0.3, -0.1, 7500.0, 0.002, 0.001, 15.0};
+    TruthPlatform platform({0, 0, 0});
+
+    // h(x) should extract r directly
+    arma::vec z = meas.template h<CV_AS>(x, platform);
+    EXPECT_EQ(z.n_rows, 1u);
+    EXPECT_NEAR(z(0), 7500.0, 1e-12);
+}
+
+TEST(AngleSpaceStateMeasurementTest, RangeRateExtraction) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    RangeRate<NED> meas;
+
+    arma::vec x = {0.5, 0.2, 5000.0, 0.01, -0.005, 20.0};  // r_dot = 20
+    TruthPlatform platform({0, 0, 0});
+
+    // h(x) should extract r_dot directly (state index 5)
+    arma::vec z = meas.template h<CV_AS>(x, platform);
+    EXPECT_EQ(z.n_rows, 1u);
+    EXPECT_NEAR(z(0), 20.0, 1e-12);
+}
+
+TEST(AngleSpaceStateMeasurementTest, ConstHMatrixAzElRange) {
+    using CV_AS = ConstantVelocity3D<AngleSpaceState>;
+    AzElRange<NED> meas;
+
+    arma::vec x1 = {0.5, 0.2, 5000.0, 0.01, -0.005, 10.0};
+    arma::vec x2 = {0.7, 0.3, 6000.0, 0.02, 0.001, 15.0};
+    TruthPlatform platform({0, 0, 0});
+
+    // H should be constant for AngleSpaceState (not dependent on state)
+    arma::mat H1 = meas.template H<CV_AS>(x1, platform);
+    arma::mat H2 = meas.template H<CV_AS>(x2, platform);
+
+    EXPECT_NEAR(arma::norm(H1 - H2, "fro"), 0.0, 1e-12);
 }

@@ -33,6 +33,10 @@ struct Elevation {
 
     template <typename MotionModel, typename Platform>
     arma::vec h(const arma::vec& x, const Platform& platform) const {
+        // For AngleSpaceState, direct extraction (spec:L735-757)
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            return arma::vec({x(1)});  // el directly
+        }
         return arma::vec({
             meas::elevationNED<MotionModel>(x, platform)
         });
@@ -41,6 +45,14 @@ struct Elevation {
     template <typename MotionModel, typename Platform>
     arma::mat H(const arma::vec& x, const Platform& platform) const {
         arma::mat Hmat(1, state_traits<MotionModel>::kStateDim);
+
+        // For AngleSpaceState, H is a constant selection matrix
+        if (state_traits<MotionModel>::kIsAngleSpace) {
+            Hmat.zeros();
+            Hmat(0, 1) = 1.0;  // el
+            return Hmat;
+        }
+
         Hmat.row(0) = meas::elevationJacobianNED<MotionModel>(x, platform);
         return Hmat;
     }
