@@ -53,10 +53,13 @@ private:
                    MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 
+    bool enableSmoothing_ = false;  // Whether to store track history for smoothing
+
 public:
     // Constructor from KFParams
     explicit KalmanFilter(const KFParams<MotionModel>& params)
-        : Base(static_cast<const MotionModel&>(params), MeasurementModel()) {}
+        : Base(static_cast<const MotionModel&>(params), MeasurementModel()),
+          enableSmoothing_(params.enableSmoothing) {}
 
 private:
     // Predict step: x = F*x, P = F*P*F' + Q
@@ -64,6 +67,10 @@ private:
     void predictImpl(double dt, const Platform& /*platform*/) {
         // Compute state transition matrix
         arma::mat F = this->motionModel_.F(this->x_, dt);
+
+        // Store pre-predict state/covariance (filtered)
+        arma::vec x_filtered_prev = this->x_;
+        arma::mat P_filtered_prev = this->P_;
 
         // Predict state: x = F*x
         this->x_ = F * this->x_;
@@ -76,6 +83,20 @@ private:
 
         // Enforce symmetry
         this->enforceSymmetry(this->P_);
+
+        // Store track point for smoothing (spec:L462-470)
+        // Point contains: filtered (pre-predict), predicted (post-predict), and transition F
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;  // Placeholder; typically set by caller or filter-specific logic
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = this->x_;
+            pt.P_predicted = this->P_;
+            pt.F = F;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     // Update step: innovation, Kalman gain, state, Joseph form covariance
@@ -114,6 +135,12 @@ private:
 
         this->P_ = P_joseph;
         this->enforceSymmetry(this->P_);
+
+        // Update the last stored track point with filtered estimate (spec:L462-470)
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = this->x_;
+            this->history_.points.back().P_filtered = this->P_;
+        }
     }
 };
 

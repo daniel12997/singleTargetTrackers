@@ -23,6 +23,7 @@
 #include <stt/platform/considered_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/smoothers/track_history.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -175,12 +176,20 @@ public:
         return getModelProbabilitiesImpl(is_imm<MotionModel>{});
     }
 
+    // Get track history for smoothing (spec:L462-465)
+    // Returns empty when enableSmoothing=false
+    TrackHistory getTrackHistory() const {
+        return history_;
+    }
+
 protected:
     arma::vec x_;          // State estimate
     arma::mat P_;          // State covariance
     arma::vec innovation_; // Innovation from last update
     arma::mat S_;          // Innovation covariance from last update
     bool initialized_ = false;
+
+    TrackHistory history_;  // Track history for smoothing (stored when enableSmoothing=true)
 
     MotionModel motionModel_;
     MeasurementModel measModel_;
