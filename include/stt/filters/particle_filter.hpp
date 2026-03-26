@@ -27,6 +27,7 @@
 #include <cmath>
 #include <algorithm>
 #include <random>
+#include <functional>
 
 namespace stt {
 
@@ -71,9 +72,6 @@ public:
         particles_ = arma::mat(static_cast<arma::uword>(kStateDim), numParticles_, arma::fill::zeros);
         weights_ = arma::vec(numParticles_, arma::fill::ones) / static_cast<double>(numParticles_);
         logWeights_ = arma::vec(numParticles_, arma::fill::ones) * std::log(1.0 / static_cast<double>(numParticles_));
-
-        // RNG for sampling
-        rng_.seed(std::random_device{}());
     }
 
     // Override setState to initialize particles
@@ -113,7 +111,6 @@ private:
     arma::mat particles_;      // Column vectors are particles
     arma::vec weights_;        // Normalized weights
     arma::vec logWeights_;     // Log weights for numerical stability
-    std::mt19937 rng_;         // Random number generator
     bool sensorInitialized_ = false;
 
     // Helper: setState for non-AugmentedState
@@ -121,7 +118,7 @@ private:
         // Draw particles from N(x, P)
         arma::mat L = arma::chol(P, "lower");
         for (arma::uword i = 0; i < numParticles_; ++i) {
-            arma::vec noise = arma::randn(kStateDim);
+            arma::vec noise = arma::randn<arma::vec>(static_cast<arma::uword>(kStateDim));
             particles_.col(i) = x + L * noise;
         }
         weights_.fill(1.0 / static_cast<double>(numParticles_));
@@ -138,15 +135,22 @@ private:
         const arma::uword targetDim = static_cast<arma::uword>(kStateDim);
         const arma::uword totalDim = targetDim + augDim;
 
+        // Validate initialSensorCov dimension
+        if (initialSensorCov_.n_rows != augDim || initialSensorCov_.n_cols != augDim) {
+            throw std::invalid_argument("initialSensorCov must match AugmentedState dimension");
+        }
+
         // Resize particles_ to accommodate augmented state
         particles_.set_size(totalDim, numParticles_);
 
         // Draw target particles from N(x, P)
         arma::mat L = arma::chol(P, "lower");
+        arma::mat L_cov = arma::chol(initialSensorCov_, "lower");
         for (arma::uword i = 0; i < numParticles_; ++i) {
-            arma::vec noise = arma::randn<arma::vec>(targetDim);
-            arma::vec target_particle = x + L * noise;
-            particles_.col(i) = arma::join_vert(target_particle, arma::zeros(augDim));
+            arma::vec target_noise = arma::randn<arma::vec>(targetDim);
+            arma::vec target_particle = x + L * target_noise;
+            arma::vec sensor_noise = L_cov * arma::randn<arma::vec>(augDim);
+            particles_.col(i) = arma::join_vert(target_particle, sensor_noise);
         }
 
         weights_.fill(1.0 / static_cast<double>(numParticles_));
@@ -188,7 +192,13 @@ private:
                 sinSum += weights_(i) * std::sin(particles_(idx, i));
                 cosSum += weights_(i) * std::cos(particles_(idx, i));
             }
-            mean(idx) = std::atan2(sinSum, cosSum);
+            double resultant = std::sqrt(sinSum * sinSum + cosSum * cosSum);
+            if (resultant < 1e-10) {
+                // Degenerate — particles uniformly spread around circle, use standard mean
+                mean(idx) = arma::dot(weights_, particles_.row(idx).t());
+            } else {
+                mean(idx) = std::atan2(sinSum, cosSum);
+            }
         }
 
         return mean;
@@ -228,9 +238,8 @@ private:
             cdf_weights.push_back(cdf_weights.back() + weights_(i));
         }
 
-        // Systematic resampling
-        std::uniform_real_distribution<double> unif(0.0, 1.0);
-        double u = unif(rng_) / static_cast<double>(numParticles_);
+        // Systematic resampling using Armadillo RNG
+        double u = arma::randu<double>() / static_cast<double>(numParticles_);
         for (arma::uword i = 0; i < numParticles_; ++i) {
             double target = u + static_cast<double>(i) / static_cast<double>(numParticles_);
             while (idx < static_cast<int>(numParticles_) && cdf_weights[static_cast<size_t>(idx)] < target) {
@@ -240,7 +249,7 @@ private:
         }
 
         // Copy resampled particles
-        arma::mat resampled(static_cast<arma::uword>(kStateDim), numParticles_);
+        arma::mat resampled(particles_.n_rows, numParticles_);
         for (arma::uword i = 0; i < numParticles_; ++i) {
             resampled.col(i) = particles_.col(static_cast<arma::uword>(indices[i]));
         }
@@ -286,7 +295,7 @@ private:
         if (!ok) return;  // Skip jitter if covariance is degenerate
 
         for (arma::uword i = 0; i < numParticles_; ++i) {
-            arma::vec x_prop = particles_.col(i) + L * arma::randn(kStateDim);
+            arma::vec x_prop = particles_.col(i) + L * arma::randn<arma::vec>(static_cast<arma::uword>(kStateDim));
 
             // Metropolis-Hastings acceptance step
             double log_alpha = logLik(x_prop) - logLik(particles_.col(i));
@@ -430,6 +439,20 @@ private:
         Base::x_ = computeWeightedMean();
         Base::P_ = computeWeightedCovariance();
         Base::enforceSymmetry(Base::P_);
+
+        // Populate innovation and S
+        arma::vec z_pred = Base::measModel_.template h<MotionModel>(Base::x_, platform);
+        Base::innovation_ = z - z_pred;
+        // Wrap angular components
+        for (size_t d = 0; d < isAngle.size(); ++d) {
+            if (isAngle[d]) {
+                double diff = Base::innovation_(d);
+                Base::innovation_(d) = diff - 2.0 * M_PI * std::floor((diff + M_PI) / (2.0 * M_PI));
+            }
+        }
+        // S = H*P*H' + R
+        arma::mat H = Base::measModel_.template H<MotionModel>(Base::x_, platform);
+        Base::S_ = H * Base::P_ * H.t() + R;
     }
 
     // Augmented update
@@ -439,11 +462,14 @@ private:
         const int targetDim = kStateDim;
         const int augDim = PlatformPolicy::kAugDim;
 
-        // On first update, initialize sensor state with platform position (spec:L185)
+        // On first update, initialize sensor state with platform position + noise (spec:L185)
         if (!sensorInitialized_) {
             const arma::uword sensorStart = static_cast<arma::uword>(targetDim);
+            const arma::uword augDim_uw = static_cast<arma::uword>(augDim);
+            arma::mat L_cov = arma::chol(initialSensorCov_, "lower");
             for (arma::uword i = 0; i < numParticles_; ++i) {
-                particles_.submat(sensorStart, i, sensorStart + 2, i) = platform.position;
+                particles_.submat(sensorStart, i, sensorStart + augDim_uw - 1, i) =
+                    platform.position + L_cov * arma::randn<arma::vec>(augDim_uw);
             }
             sensorInitialized_ = true;
         }
@@ -537,6 +563,20 @@ private:
         arma::mat P_target = centered * arma::diagmat(weights_) * centered.t();
         Base::P_.submat(0, 0, targetDim_uw - 1, targetDim_uw - 1) = P_target;
         Base::enforceSymmetry(Base::P_);
+
+        // Populate innovation and S (using only target part of state)
+        arma::vec z_pred = Base::measModel_.template h<MotionModel>(target_mean, platform);
+        Base::innovation_ = z - z_pred;
+        // Wrap angular components
+        for (size_t d = 0; d < isAngle.size(); ++d) {
+            if (isAngle[d]) {
+                double diff = Base::innovation_(d);
+                Base::innovation_(d) = diff - 2.0 * M_PI * std::floor((diff + M_PI) / (2.0 * M_PI));
+            }
+        }
+        // S = H*P_target*H' + R
+        arma::mat H = Base::measModel_.template H<MotionModel>(target_mean, platform);
+        Base::S_ = H * P_target * H.t() + R;
     }
 };
 
