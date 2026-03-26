@@ -38,7 +38,7 @@ public:
         smoothed.points = history.points;
 
         // Backward pass: start from second-to-last point
-        for (int k = static_cast<int>(history.size()) - 2; k >= 0; --k) {
+        for (size_t k = history.size() - 1; k-- > 0; ) {
             const TrackPoint& pt_k = history[k];
             const TrackPoint& pt_k1 = history[k + 1];
             TrackPoint& smoothed_k = smoothed.points[k];

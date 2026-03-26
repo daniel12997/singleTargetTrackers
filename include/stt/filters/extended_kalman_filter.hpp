@@ -59,6 +59,7 @@ public:
     explicit EKF(const EKFParams<MotionModel>& params) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
         initialSensorCov_ = params.initialSensorCov;
+        enableSmoothing_ = params.enableSmoothing;
     }
 
     // Override setState to handle AugmentedState initialization
@@ -69,6 +70,7 @@ public:
 private:
     arma::mat initialSensorCov_;
     bool sensorInitialized_ = false;
+    bool enableSmoothing_ = false;
 
     // Helper: setState for non-AugmentedState (standard behavior)
     void setStateImpl(const arma::vec& x, const arma::mat& P, std::false_type) {
@@ -157,11 +159,27 @@ private:
     // Cartesian-state predict: platform not needed for predict
     template <typename Platform>
     void predictImpl_AngleSpace(double dt, const Platform& /*platform*/, std::false_type) {
+        // Store pre-predict state for smoothing (spec:L462-470)
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
+
         arma::mat Fmat = Base::motionModel_.F(Base::x_, dt);
         arma::mat Qmat = Base::motionModel_.Q(dt);
         Base::x_ = Base::motionModel_.f(Base::x_, dt);
         Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
         Base::enforceSymmetry(Base::P_);
+
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.F = Fmat;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     // Augmented predict (propagates sensor state as identity transition)
@@ -291,6 +309,12 @@ private:
         arma::mat IKH = I - K * H;
         Base::P_ = IKH * Base::P_ * IKH.t() + K * R_effective * K.t();
         Base::enforceSymmetry(Base::P_);
+
+        // Update last stored track point with filtered estimate (spec:L462-470)
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = Base::x_;
+            this->history_.points.back().P_filtered = Base::P_;
+        }
     }
 
     // Augmented update: uses full H matrix including sensor columns

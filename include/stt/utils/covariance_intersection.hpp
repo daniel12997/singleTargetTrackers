@@ -14,7 +14,11 @@
 //   Bar-Shalom & Campo (1986) (spec:L1085)
 //   Uhlmann (1996) (spec:L1086)
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wconversion"
+#pragma GCC diagnostic ignored "-Wsign-conversion"
 #include <armadillo>
+#pragma GCC diagnostic pop
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -31,8 +35,8 @@ namespace ci_impl {
 
 // Compute P_fused(omega) = [omega * P1^{-1} + (1-omega) * P2^{-1}]^{-1}
 // and return its trace.
-inline double computeTraceFused(const arma::vec& x1, const arma::mat& P1,
-                                const arma::vec& x2, const arma::mat& P2,
+inline double computeTraceFused(const arma::vec& /*x1*/, const arma::mat& P1,
+                                const arma::vec& /*x2*/, const arma::mat& P2,
                                 double omega) {
     const double eps = 1e-12;
     if (omega < eps || omega > 1.0 - eps) {

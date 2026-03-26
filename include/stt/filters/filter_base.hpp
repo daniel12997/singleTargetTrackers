@@ -24,6 +24,9 @@
 #include <stt/utils/angle_wrap.hpp>
 #include <stt/models/motion/state_traits.hpp>
 #include <stt/smoothers/track_history.hpp>
+#include <typeinfo>
+#include <string>
+#include <cxxabi.h>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"

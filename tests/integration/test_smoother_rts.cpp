@@ -51,8 +51,8 @@ TEST(SmootherIntegrationTest, KFRTSBackwardPass) {
         filtered_rmse += arma::dot(err_f, err_f);
         smoothed_rmse += arma::dot(err_s, err_s);
     }
-    filtered_rmse = std::sqrt(filtered_rmse / history.size());
-    smoothed_rmse = std::sqrt(smoothed_rmse / history.size());
+    filtered_rmse = std::sqrt(filtered_rmse / static_cast<double>(history.size()));
+    smoothed_rmse = std::sqrt(smoothed_rmse / static_cast<double>(history.size()));
 
     // Smoothed should be better (lower RMSE)
     EXPECT_LT(smoothed_rmse, filtered_rmse * 1.01);  // Allow 1% tolerance for numerical effects

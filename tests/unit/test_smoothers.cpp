@@ -88,7 +88,7 @@ TEST(KalmanSmootherTest, SmoothedCovarianceSmaller) {
 
     for (arma::uword k = 0; k < 30; ++k) {
         tracker.predict(1.0);
-        tracker.update({10.0 * (k + 1), 0, 0}, R, platform);
+        tracker.update({10.0 * static_cast<double>(k + 1), 0, 0}, R, platform);
     }
 
     TrackHistory history = tracker.getTrackHistory();
