@@ -382,6 +382,7 @@ struct ConstantVelocity3D<AngleSpaceState> {
     double q = 1.0;
     mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
+    mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(6);
 
     template <typename Platform>
     arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
@@ -403,9 +404,10 @@ struct ConstantVelocity3D<AngleSpaceState> {
                                                                     platform_pos_tdt,
                                                                     platform.velocity);
 
-        // Cache platform state for later Q transformation
+        // Cache platform state and predicted Cartesian state for later Q transformation
         platform_pos_cached = platform_pos_tdt;
         platform_vel_cached = platform.velocity;
+        last_cartesian_state_ = x_cart_pred;
 
         return x_sph_pred;
     }
@@ -460,20 +462,15 @@ struct ConstantVelocity3D<AngleSpaceState> {
 
     arma::mat Q(double dt) const {
         // Q_as = J * Q_cart * J^T where J is at predicted Cartesian state (spec:L100)
-        // Note: J_c2s is already cached in platform_pos_cached from f()
-
         ConstantVelocity3D<> base_model;
         base_model.q = q;
         arma::mat Q_cart = base_model.Q(dt);
 
-        // Recompute J at the cached predicted state
-        // For now, use identity as approximation (J ≈ I for small angles)
-        // In a full implementation, we would need to store the predicted state
-        // Better: compute J_c2s at each location where needed
-
-        // Simplified: return transformed Q using the last cached platform
-        arma::mat Q_result = Q_cart;  // Placeholder
-        return Q_result;
+        // Use the cached predicted Cartesian state (set during last f() call)
+        // and the cached predicted platform position
+        arma::mat J_c2s = computeCartesianToSphericalJacobian6(last_cartesian_state_,
+                                                               platform_pos_cached);
+        return J_c2s * Q_cart * J_c2s.t();
     }
 
 private:
@@ -583,6 +580,7 @@ struct ConstantAcceleration3D<AngleSpaceState> {
     double q = 1.0;
     mutable arma::vec3 platform_pos_cached = arma::zeros<arma::vec>(3);
     mutable arma::vec3 platform_vel_cached = arma::zeros<arma::vec>(3);
+    mutable arma::vec last_cartesian_state_ = arma::zeros<arma::vec>(9);
 
     template <typename Platform>
     arma::vec f(const arma::vec& x, double dt, const Platform& platform) const {
@@ -610,9 +608,10 @@ struct ConstantAcceleration3D<AngleSpaceState> {
                                                                     platform_pos_tdt,
                                                                     platform.velocity);
 
-        // Cache platform state
+        // Cache platform state and predicted Cartesian state for later Q transformation
         platform_pos_cached = platform_pos_tdt;
         platform_vel_cached = platform.velocity;
+        last_cartesian_state_ = x_cart_pred;
 
         return x_sph_pred;
     }
@@ -664,26 +663,153 @@ struct ConstantAcceleration3D<AngleSpaceState> {
     }
 
     arma::mat Q(double dt) const {
-        // Simplified: just return identity scaled by q
-        // In a full implementation, this would match ConstantAcceleration3D's Q
-        return arma::eye(9, 9) * q * dt;
+        // Q_as = J * Q_cart * J^T where J is the C2S Jacobian at predicted state (spec:L100)
+        ConstantAcceleration3D<> base_model;
+        base_model.q = q;
+        arma::mat Q_cart = base_model.Q(dt);
+
+        // Use the cached predicted Cartesian state (set during last f() call)
+        // and the cached predicted platform position
+        arma::mat J_c2s = computeCartesianToSphericalJacobian9(last_cartesian_state_,
+                                                               platform_pos_cached);
+        return J_c2s * Q_cart * J_c2s.t();
     }
 
 private:
+    // Jacobian of spherical-to-Cartesian 9-state conversion.
+    // Extends the 6-state Jacobian: the top-left 6x6 block is the position/velocity
+    // Jacobian, and the bottom-right 3x3 block handles acceleration.
+    // Acceleration in Cartesian is: a_cart = J_pos * a_sph + dJ_pos/dt * rates
+    // So d(a_cart)/d(a_sph) = J_pos (the 3x3 position Jacobian).
+    // Cross-terms d(a_cart)/d(pos,vel) are ignored for the linearized Jacobian
+    // since they depend on velocity and would form higher-order terms.
     static arma::mat computeSphericalToCartesianJacobian9(const arma::vec& x_sph,
                                                           const arma::vec3& sensor_pos) {
-        (void)x_sph;
-        (void)sensor_pos;
-        // 9x9 Jacobian (complex; simplified placeholder)
-        return arma::eye(9, 9);
+        arma::mat J = arma::zeros(9, 9);
+
+        double az = x_sph(0), el = x_sph(1), r = x_sph(2);
+        double az_dot = x_sph(3), el_dot = x_sph(4), r_dot = x_sph(5);
+
+        double cos_el = std::cos(el), sin_el = std::sin(el);
+        double cos_az = std::cos(az), sin_az = std::sin(az);
+
+        // --- Top-left 6x6 block (position and velocity rows) ---
+        // Position rows (d cart_pos / d sph_pos_vel)
+        J(0, 0) = -r * cos_el * sin_az;      // dx/daz
+        J(0, 1) = -r * sin_el * cos_az;      // dx/del
+        J(0, 2) = cos_el * cos_az;           // dx/dr
+
+        J(1, 0) = r * cos_el * cos_az;       // dy/daz
+        J(1, 1) = -r * sin_el * sin_az;      // dy/del
+        J(1, 2) = cos_el * sin_az;           // dy/dr
+
+        J(2, 0) = 0.0;                       // dz/daz
+        J(2, 1) = -r * cos_el;               // dz/del
+        J(2, 2) = -sin_el;                   // dz/dr
+
+        // Velocity rows
+        J(3, 0) = -r_dot * cos_el * sin_az - r * (-sin_el * sin_az * el_dot + cos_el * cos_az * az_dot);
+        J(3, 1) = -r_dot * sin_el * cos_az - r * (cos_el * (-sin_az * az_dot) + sin_el * cos_az * el_dot);
+        J(3, 2) = cos_el * cos_az;
+        J(3, 3) = -r * cos_el * sin_az;      // dvx/daz_dot
+        J(3, 4) = -r * sin_el * cos_az;      // dvx/del_dot
+        J(3, 5) = cos_el * cos_az;           // dvx/dr_dot
+
+        J(4, 0) = r_dot * cos_el * cos_az - r * (-sin_el * cos_az * el_dot - cos_el * sin_az * az_dot);
+        J(4, 1) = r_dot * (-sin_el * sin_az) - r * (cos_el * (cos_az * az_dot) + sin_el * (-sin_az * el_dot));
+        J(4, 2) = cos_el * sin_az;
+        J(4, 3) = r * cos_el * cos_az;       // dvy/daz_dot
+        J(4, 4) = -r * sin_el * sin_az;      // dvy/del_dot
+        J(4, 5) = cos_el * sin_az;           // dvy/dr_dot
+
+        J(5, 0) = 0.0;
+        J(5, 1) = -r_dot * cos_el - r * (-sin_el * el_dot);
+        J(5, 2) = -sin_el;
+        J(5, 3) = 0.0;                       // dvz/daz_dot
+        J(5, 4) = -r * cos_el;               // dvz/del_dot
+        J(5, 5) = -sin_el;                   // dvz/dr_dot
+
+        // --- Bottom-right 3x3 block: d(a_cart)/d(a_sph) = J_pos (3x3) ---
+        // Acceleration in Cartesian: a_c = J_pos * a_s + (dJ_pos/dt) * rates
+        // Linearizing around current state: d(a_c)/d(a_s) = J_pos
+        J(6, 6) = J(0, 0);   // dax/daz_ddot = dx/daz
+        J(6, 7) = J(0, 1);   // dax/del_ddot = dx/del
+        J(6, 8) = J(0, 2);   // dax/dr_ddot  = dx/dr
+
+        J(7, 6) = J(1, 0);   // day/daz_ddot = dy/daz
+        J(7, 7) = J(1, 1);   // day/del_ddot = dy/del
+        J(7, 8) = J(1, 2);   // day/dr_ddot  = dy/dr
+
+        J(8, 6) = J(2, 0);   // daz_c/daz_ddot = dz/daz
+        J(8, 7) = J(2, 1);   // daz_c/del_ddot = dz/del
+        J(8, 8) = J(2, 2);   // daz_c/dr_ddot  = dz/dr
+
+        (void)sensor_pos;  // sensor_pos is encoded in r via x_sph
+        return J;
     }
 
+    // Jacobian of Cartesian-to-spherical 9-state conversion.
+    // Extends the 6-state Jacobian: the top-left 6x6 block is the same,
+    // and the bottom-right 3x3 block handles d(a_sph)/d(a_cart).
+    // d(a_sph)/d(a_cart) = J_pos_c2s (the 3x3 C2S position Jacobian).
     static arma::mat computeCartesianToSphericalJacobian9(const arma::vec& x_cart,
                                                           const arma::vec3& sensor_pos) {
-        (void)x_cart;
-        (void)sensor_pos;
-        // 9x9 Jacobian (complex; simplified placeholder)
-        return arma::eye(9, 9);
+        arma::mat J = arma::zeros(9, 9);
+
+        arma::vec3 rel_pos = {x_cart(0) - sensor_pos(0),
+                              x_cart(1) - sensor_pos(1),
+                              x_cart(2) - sensor_pos(2)};
+
+        double dx = rel_pos(0), dy = rel_pos(1), dz = rel_pos(2);
+        double r_horiz2 = dx * dx + dy * dy;
+        double r_horiz = std::sqrt(r_horiz2);
+        double r = arma::norm(rel_pos);
+        double r2 = r * r;
+
+        // --- Top-left 6x6: position and velocity rows (same as 6-state) ---
+        // Position part
+        if (r_horiz > 1e-10) {
+            J(0, 0) = -dy / r_horiz2;        // daz/dx
+            J(0, 1) = dx / r_horiz2;         // daz/dy
+        }
+
+        if (r_horiz > 1e-10 && r > 1e-10) {
+            J(1, 0) = dz * dx / (r2 * r_horiz);   // del/dx
+            J(1, 1) = dz * dy / (r2 * r_horiz);   // del/dy
+            J(1, 2) = -r_horiz / r2;              // del/dz
+        }
+
+        if (r > 1e-10) {
+            J(2, 0) = dx / r;                // dr/dx
+            J(2, 1) = dy / r;                // dr/dy
+            J(2, 2) = dz / r;                // dr/dz
+        }
+
+        // Velocity part: d(sph_vel)/d(cart_vel) = J_pos (same structure)
+        J(3, 3) = J(0, 0);  // daz_dot/dvx
+        J(3, 4) = J(0, 1);  // daz_dot/dvy
+
+        J(4, 3) = J(1, 0);  // del_dot/dvx
+        J(4, 4) = J(1, 1);  // del_dot/dvy
+        J(4, 5) = J(1, 2);  // del_dot/dvz
+
+        J(5, 3) = J(2, 0);  // dr_dot/dvx
+        J(5, 4) = J(2, 1);  // dr_dot/dvy
+        J(5, 5) = J(2, 2);  // dr_dot/dvz
+
+        // --- Bottom-right 3x3: d(a_sph)/d(a_cart) = J_pos_c2s ---
+        J(6, 6) = J(0, 0);  // daz_ddot/dax
+        J(6, 7) = J(0, 1);  // daz_ddot/day
+
+        J(7, 6) = J(1, 0);  // del_ddot/dax
+        J(7, 7) = J(1, 1);  // del_ddot/day
+        J(7, 8) = J(1, 2);  // del_ddot/daz
+
+        J(8, 6) = J(2, 0);  // dr_ddot/dax
+        J(8, 7) = J(2, 1);  // dr_ddot/day
+        J(8, 8) = J(2, 2);  // dr_ddot/daz
+
+        return J;
     }
 };
 
