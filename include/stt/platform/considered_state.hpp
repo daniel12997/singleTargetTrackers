@@ -10,6 +10,9 @@
 
 namespace stt {
 
+// ConsideredState<N> is only valid with SchmidtKF (spec:L329).
+// Using it with EKF/UKF/etc will compile but will not correctly implement
+// the considered-parameter covariance partitioning.
 template <int N>
 struct ConsideredState {
     static_assert(N > 0, "ConsideredState dimension must be positive");

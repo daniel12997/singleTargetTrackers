@@ -48,7 +48,7 @@ struct CartesianPosition {
 
     template <typename MotionModel, typename Platform>
     arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
-        return -arma::eye(3, 3);  // dh/dp = -I for relative position measurement
+        return arma::zeros(3, 3);  // absolute position measurement — independent of platform
     }
 
     std::vector<bool> isAngularComponent() const {
