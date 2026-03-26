@@ -78,4 +78,5 @@ TEST(ParticleFlowTest, IncompatibleWithAugmentedState) {
     // ParticleFlowFilter + AugmentedState should be a static_assert (spec:L390)
     // This is a compile-time check — verified by attempting to instantiate
     // and confirming it fails to compile (not testable at runtime)
+    SUCCEED() << "Enforcement is via static_assert at compile time";
 }

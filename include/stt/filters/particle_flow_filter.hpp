@@ -21,9 +21,9 @@
 // For nonlinear measurement models, H is the Jacobian linearized at the prior mean.
 //
 // References:
-//   Daum & Huang (2007) "Particle flow with non-linear prediction and update step"
-//   Li & Coates (2017) "Particle filtering" in Handbook of Nonlinear Filtering
-//   Daum, Huang & Noushin (2016) MFI
+//   Daum & Huang (2007) "Nonlinear Filters with Log-Homotopy" Proc. SPIE 6699 (spec:L1084)
+//   Daum & Huang (2015) "Gromov's Method for Bayesian Stochastic Particle Flow"
+//     Proc. IEEE Aerospace Conference (spec:L1086)
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/augmented_state.hpp>
@@ -50,10 +50,6 @@ struct ParticleFlowParams : public MotionModel {
     FlowType flowType = FlowType::ExactDaumHuang;
     arma::uword numFlowSteps = 30;
     double flowEpsilon = 0.1;  // Tikhonov regularization for GromovStochastic (spec:L157)
-    double refLat = 0.0;
-    double refLon = 0.0;
-    double refAlt = 0.0;
-    bool enableSmoothing = false;
 };
 
 template <typename MotionModel, typename MeasurementModel,
@@ -155,10 +151,15 @@ private:
     // Predict: propagate each particle through motion model
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
+        Base::motionModel_.cacheState(Base::x_);
+
+        // Hoist Q and Cholesky factorization outside the particle loop
+        arma::mat Q = Base::motionModel_.Q(dt);
+        arma::mat L = arma::mat(Base::kStateDim, Base::kStateDim);
+        arma::chol(L, Q, "lower");
+
         for (arma::uword i = 0; i < numParticles_; ++i) {
             // Add process noise
-            arma::mat Q = Base::motionModel_.Q(dt);
-            arma::mat L = arma::chol(Q, "lower");
             arma::vec noise = L * arma::randn(Base::kStateDim);
 
             // Propagate particle through motion model
@@ -218,7 +219,10 @@ private:
             double lambda = delta_lambda * (0.5 + static_cast<double>(step));
 
             // Compute M(lambda) = (lambda * H * P_bar * H^T + R)^{-1}
-            arma::mat M = arma::inv(lambda * H * P_bar * H.t() + R);
+            // Using solve: M * X = I  =>  M = solve(lambda * H * P_bar * H^T + R, I)
+            arma::mat S_lambda = lambda * H * P_bar * H.t() + R;
+            arma::mat I_measure = arma::eye(Base::kMeasDim, Base::kMeasDim);
+            arma::mat M = arma::solve(S_lambda, I_measure);
 
             // Compute A(lambda) = -(1/2) * P_bar * H^T * M(lambda) * H
             arma::mat A = -0.5 * P_bar * H.t() * M * H;
@@ -244,34 +248,40 @@ private:
         // Precompute innovation
         arma::vec innovation = z - h_x;
 
-        // Precompute R_inv for efficiency
-        arma::mat R_inv = arma::inv(R);
+        // Hoist P_bar_inv computation outside the loop (constant throughout)
+        arma::mat I_state = arma::eye(Base::kStateDim, Base::kStateDim);
+        arma::mat P_bar_inv = arma::solve(P_bar, I_state);
 
         for (arma::uword step = 0; step < numFlowSteps_; ++step) {
             double lambda = delta_lambda * (0.5 + static_cast<double>(step));
 
             // Compute M(lambda) = (lambda * H * P_bar * H^T + R)^{-1}
-            arma::mat M = arma::inv(lambda * H * P_bar * H.t() + R);
+            arma::mat S_lambda = lambda * H * P_bar * H.t() + R;
+            arma::mat I_measure = arma::eye(Base::kMeasDim, Base::kMeasDim);
+            arma::mat M = arma::solve(S_lambda, I_measure);
 
             // Compute A(lambda) = -(1/2) * P_bar * H^T * M(lambda) * H
             arma::mat A = -0.5 * P_bar * H.t() * M * H;
 
             // Compute b(lambda) = (I + 2*lambda*A(lambda)) * P_bar * H^T * M(lambda) * innovation
-            arma::mat I_plus_2A = arma::eye(Base::kStateDim, Base::kStateDim) + 2.0 * lambda * A;
+            arma::mat I_plus_2A = I_state + 2.0 * lambda * A;
             arma::vec b = I_plus_2A * P_bar * H.t() * M * innovation;
 
             // Compute P_lambda = (P_bar^{-1} + lambda * H^T * R^{-1} * H)^{-1}
-            arma::mat P_bar_inv = arma::inv(P_bar);
-            arma::mat P_lambda = arma::inv(P_bar_inv + lambda * H.t() * R_inv * H);
+            // First compute R^{-1} * H via solve: R^{-1} * H = solve(R, H)
+            arma::mat R_inv_H = arma::solve(R, H);
+            arma::mat M_inv_arg = P_bar_inv + lambda * H.t() * R_inv_H;
+            arma::mat P_lambda = arma::solve(M_inv_arg, I_state);
 
             // Compute diffusion covariance Q_flow(lambda) = P_lambda * H^T * R^{-1} * H * P_lambda
-            arma::mat Q_flow = P_lambda * H.t() * R_inv * H * P_lambda;
+            arma::mat Q_flow = P_lambda * H.t() * R_inv_H * P_lambda;
 
             // Add Tikhonov regularization (spec:L388)
-            Q_flow += flowEpsilon_ * arma::eye(Base::kStateDim, Base::kStateDim);
+            Q_flow += flowEpsilon_ * I_state;
 
             // Cholesky factor for diffusion
-            arma::mat L_diff = arma::chol(Q_flow, "lower");
+            arma::mat L_diff = arma::mat(Base::kStateDim, Base::kStateDim);
+            arma::chol(L_diff, Q_flow, "lower");
 
             // Euler-Maruyama step for each particle
             for (arma::uword i = 0; i < numParticles_; ++i) {
