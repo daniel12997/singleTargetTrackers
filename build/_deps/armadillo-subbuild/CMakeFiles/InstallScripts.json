@@ -1,0 +1,7 @@
+{
+	"InstallScripts" : 
+	[
+		"/home/parker/repos/singleTargetTrackers/build/_deps/armadillo-subbuild/cmake_install.cmake"
+	],
+	"Parallel" : false
+}

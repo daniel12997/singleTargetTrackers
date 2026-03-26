@@ -10,6 +10,7 @@
 //   velocityJacobian(x) — 3×n Jacobian of velocity(x) (spec:L111)
 //   kIsCartesianVelocity — true for CV/CA/Singer, false for CTRV/AngleSpaceState (spec:L112)
 //   kIsAngleSpace    — true only for AngleSpaceState variants (spec:L113)
+//   angularStateIndices() — indices of angular state components needing circular averaging (spec:L232)
 //
 // Reference: spec lines 104-117
 
@@ -21,6 +22,7 @@
 #include <armadillo>
 #pragma GCC diagnostic pop
 #include <array>
+#include <vector>
 #include <type_traits>
 
 namespace stt {

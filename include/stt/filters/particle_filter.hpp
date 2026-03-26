@@ -164,23 +164,51 @@ private:
 
     // Compute weighted mean with circular averaging for angular components (spec:L232)
     arma::vec computeWeightedMean() const {
-        // For now, use standard weighted mean. Circular averaging would require
-        // knowing which state dimensions are angles, which varies by motion model.
-        // This is a simplification for the basic particle filter.
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
+
+        if (angIdx.empty()) {
+            // No angular states — standard weighted mean
+            arma::vec mean = arma::zeros(static_cast<arma::uword>(kStateDim));
+            for (arma::uword i = 0; i < static_cast<arma::uword>(kStateDim); ++i) {
+                mean(i) = arma::dot(weights_, particles_.row(i).t());
+            }
+            return mean;
+        }
+
+        // Standard weighted mean for all dimensions first
         arma::vec mean = arma::zeros(static_cast<arma::uword>(kStateDim));
         for (arma::uword i = 0; i < static_cast<arma::uword>(kStateDim); ++i) {
             mean(i) = arma::dot(weights_, particles_.row(i).t());
         }
+
+        // Override angular dimensions with circular mean
+        for (arma::uword idx : angIdx) {
+            double sinSum = 0.0, cosSum = 0.0;
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                sinSum += weights_(i) * std::sin(particles_(idx, i));
+                cosSum += weights_(i) * std::cos(particles_(idx, i));
+            }
+            mean(idx) = std::atan2(sinSum, cosSum);
+        }
+
         return mean;
     }
 
     // Compute weighted sample covariance (spec:L232)
     arma::mat computeWeightedCovariance() const {
         arma::vec mean = computeWeightedMean();
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
         arma::mat cov = arma::zeros(static_cast<arma::uword>(kStateDim), static_cast<arma::uword>(kStateDim));
 
         for (arma::uword j = 0; j < numParticles_; ++j) {
             arma::vec diff = particles_.col(j) - mean;
+
+            // Wrap differences for angular dimensions to [-pi, pi]
+            for (arma::uword idx : angIdx) {
+                double d = diff(idx);
+                diff(idx) = d - 2.0 * M_PI * std::floor((d + M_PI) / (2.0 * M_PI));
+            }
+
             cov += weights_(j) * diff * diff.t();
         }
         return cov;

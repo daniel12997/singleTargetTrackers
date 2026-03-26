@@ -30,6 +30,7 @@
 #include <stt/platform/covariance_platform.hpp>
 #include <stt/platform/none_platform.hpp>
 #include <stt/utils/angle_wrap.hpp>
+#include <stt/models/motion/state_traits.hpp>
 #include <armadillo>
 #include <type_traits>
 #include <cmath>
@@ -50,6 +51,7 @@ struct ParticleFlowParams : public MotionModel {
     FlowType flowType = FlowType::ExactDaumHuang;
     arma::uword numFlowSteps = 30;
     double flowEpsilon = 0.1;  // Tikhonov regularization for GromovStochastic (spec:L157)
+    bool enableSmoothing = false;
 };
 
 template <typename MotionModel, typename MeasurementModel,
@@ -113,7 +115,21 @@ public:
 
         particles_ = particles;
         weights_ = weights / arma::sum(weights);  // Normalize weights
+
+        // Compute weighted mean with circular averaging (spec:L232)
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
         Base::x_ = particles_ * weights_;
+        if (!angIdx.empty()) {
+            for (arma::uword idx : angIdx) {
+                double sinSum = 0.0, cosSum = 0.0;
+                for (arma::uword i = 0; i < particles_.n_cols; ++i) {
+                    sinSum += weights_(i) * std::sin(particles_(idx, i));
+                    cosSum += weights_(i) * std::cos(particles_(idx, i));
+                }
+                Base::x_(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
+
         Base::P_ = computeWeightedCovariance();
         Base::initialized_ = true;
     }
@@ -133,12 +149,33 @@ private:
     arma::mat particles_;  // Nx x numParticles (state vectors as columns)
     arma::vec weights_;    // numParticles (all equal to 1/N)
 
-    // Compute weighted sample covariance
+    // Compute weighted sample covariance with circular averaging for angular components (spec:L232)
     arma::mat computeWeightedCovariance() const {
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
+
+        // Compute mean (standard for non-angular, circular for angular)
         arma::vec mean = particles_ * weights_;
+        if (!angIdx.empty()) {
+            // Override angular dimensions with circular mean
+            for (arma::uword idx : angIdx) {
+                double sinSum = 0.0, cosSum = 0.0;
+                for (arma::uword i = 0; i < numParticles_; ++i) {
+                    sinSum += weights_(i) * std::sin(particles_(idx, i));
+                    cosSum += weights_(i) * std::cos(particles_(idx, i));
+                }
+                mean(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
+
+        // Center particles and wrap angular differences
         arma::mat centered = particles_;
         for (arma::uword i = 0; i < numParticles_; ++i) {
             centered.col(i) -= mean;
+            // Wrap differences for angular dimensions to [-pi, pi]
+            for (arma::uword idx : angIdx) {
+                double d = centered(idx, i);
+                centered(idx, i) = d - 2.0 * M_PI * std::floor((d + M_PI) / (2.0 * M_PI));
+            }
         }
 
         arma::mat cov = arma::zeros(Base::kStateDim, Base::kStateDim);
@@ -166,8 +203,19 @@ private:
             particles_.col(i) = Base::motionModel_.f(particles_.col(i), dt) + noise;
         }
 
-        // Update base class state estimate
+        // Update base class state estimate with circular averaging (spec:L232)
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
         Base::x_ = particles_ * weights_;
+        if (!angIdx.empty()) {
+            for (arma::uword idx : angIdx) {
+                double sinSum = 0.0, cosSum = 0.0;
+                for (arma::uword i = 0; i < numParticles_; ++i) {
+                    sinSum += weights_(i) * std::sin(particles_(idx, i));
+                    cosSum += weights_(i) * std::cos(particles_(idx, i));
+                }
+                Base::x_(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
         Base::P_ = computeWeightedCovariance();
     }
 
@@ -197,8 +245,19 @@ private:
             applyGromovStochasticFlow(z, h_x, H, x_bar, P_bar, R);
         }
 
-        // Update base class state estimate (weights remain equal)
+        // Update base class state estimate with circular averaging (spec:L232)
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
         Base::x_ = particles_ * weights_;
+        if (!angIdx.empty()) {
+            for (arma::uword idx : angIdx) {
+                double sinSum = 0.0, cosSum = 0.0;
+                for (arma::uword i = 0; i < numParticles_; ++i) {
+                    sinSum += weights_(i) * std::sin(particles_(idx, i));
+                    cosSum += weights_(i) * std::cos(particles_(idx, i));
+                }
+                Base::x_(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
         Base::P_ = computeWeightedCovariance();
 
         // Store innovation info for innovation_/S_ in base

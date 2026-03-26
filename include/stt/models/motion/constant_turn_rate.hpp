@@ -216,6 +216,8 @@ struct state_traits<ConstantTurnRate3D<>> {
         J(2, 5) = -v * cp;
         return J;
     }
+
+    static std::vector<arma::uword> angularStateIndices() { return {4}; }
 };
 
 constexpr int state_traits<ConstantTurnRate3D<>>::kStateDim;

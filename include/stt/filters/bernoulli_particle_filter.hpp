@@ -16,10 +16,12 @@
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/augmented_state.hpp>
 #include <stt/utils/angle_wrap.hpp>
+#include <stt/models/motion/state_traits.hpp>
 #include <armadillo>
 #include <cmath>
 #include <algorithm>
 #include <random>
+#include <vector>
 
 namespace stt {
 
@@ -174,11 +176,32 @@ private:
 
     // Non-AugmentedState: compute weighted mean and covariance
     void updateStateFromParticlesImpl(std::false_type) {
-        // Compute weighted mean (spec:L232)
-        Base::x_ = particles_ * weights_;
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
 
-        // Compute weighted sample covariance (spec:L232)
+        // Compute weighted mean with circular averaging (spec:L232)
+        if (angIdx.empty()) {
+            Base::x_ = particles_ * weights_;
+        } else {
+            Base::x_ = particles_ * weights_;
+            // Override angular dimensions with circular mean
+            for (arma::uword idx : angIdx) {
+                double sinSum = 0.0, cosSum = 0.0;
+                for (arma::uword i = 0; i < numParticles_; ++i) {
+                    sinSum += weights_(i) * std::sin(particles_(idx, i));
+                    cosSum += weights_(i) * std::cos(particles_(idx, i));
+                }
+                Base::x_(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
+
+        // Compute weighted sample covariance (spec:L232) with wrapped differences
         arma::mat centered = particles_.each_col() - Base::x_;
+        for (arma::uword j = 0; j < particles_.n_cols; ++j) {
+            for (arma::uword idx : angIdx) {
+                double d = centered(idx, j);
+                centered(idx, j) = d - 2.0 * M_PI * std::floor((d + M_PI) / (2.0 * M_PI));
+            }
+        }
         Base::P_ = centered * arma::diagmat(weights_) * centered.t();
         Base::enforceSymmetry(Base::P_);
     }
@@ -187,16 +210,34 @@ private:
     void updateStateFromParticlesImpl(std::true_type) {
         const int targetDim = Base::kStateDim;
         const int augDim = PlatformPolicy::kAugDim;
+        auto angIdx = state_traits<MotionModel>::angularStateIndices();
 
-        // Compute weighted mean of target particles
+        // Compute weighted mean of target particles with circular averaging (spec:L232)
         arma::vec target_weighted_mean = particles_.submat(0, 0, targetDim - 1, particles_.n_cols - 1) * weights_;
+        if (!angIdx.empty()) {
+            // Override angular dimensions with circular mean
+            for (arma::uword idx : angIdx) {
+                double sinSum = 0.0, cosSum = 0.0;
+                for (arma::uword i = 0; i < particles_.n_cols; ++i) {
+                    sinSum += weights_(i) * std::sin(particles_(idx, i));
+                    cosSum += weights_(i) * std::cos(particles_(idx, i));
+                }
+                target_weighted_mean(idx) = std::atan2(sinSum, cosSum);
+            }
+        }
 
         // Keep sensor state as-is from last update
         arma::vec sensor_state = Base::x_.subvec(targetDim, targetDim + augDim - 1);
         Base::x_ = arma::join_vert(target_weighted_mean, sensor_state);
 
-        // Compute weighted sample covariance for target part
+        // Compute weighted sample covariance for target part with wrapped differences
         arma::mat target_centered = particles_.submat(0, 0, targetDim - 1, particles_.n_cols - 1).each_col() - target_weighted_mean;
+        for (arma::uword j = 0; j < particles_.n_cols; ++j) {
+            for (arma::uword idx : angIdx) {
+                double d = target_centered(idx, j);
+                target_centered(idx, j) = d - 2.0 * M_PI * std::floor((d + M_PI) / (2.0 * M_PI));
+            }
+        }
         arma::mat P_target = target_centered * arma::diagmat(weights_) * target_centered.t();
 
         Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) = P_target;

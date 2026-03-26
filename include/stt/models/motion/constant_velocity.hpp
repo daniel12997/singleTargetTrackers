@@ -81,6 +81,8 @@ struct state_traits<ConstantVelocity3D<>> {
         J(2, 5) = 1.0;
         return J;
     }
+
+    static std::vector<arma::uword> angularStateIndices() { return {}; }
 };
 
 constexpr int state_traits<ConstantVelocity3D<>>::kStateDim;
