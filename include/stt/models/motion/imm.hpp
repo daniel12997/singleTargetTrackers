@@ -92,7 +92,143 @@ struct any_is_angle_space<M, Rest...> {
         (state_traits<M>::kIsAngleSpace != 0) || any_is_angle_space<Rest...>::value;
 };
 
+// ---------------------------------------------------------------------------
+// Compile-time iteration helpers for IMM sub-model operations
+// ---------------------------------------------------------------------------
+
+// Sub-model init: project common state/cov into each sub-model's storage
+template <arma::uword J, arma::uword Total>
+struct IMMInitHelper {
+    template <typename IMMType>
+    static void run(IMMType& imm, const arma::vec& x, const arma::mat& P) {
+        const arma::uword nj = static_cast<arma::uword>(
+            state_dim_of<typename std::tuple_element<J, typename IMMType::SubModelTuple>::type>::value);
+        const arma::uword N = static_cast<arma::uword>(IMMType::kCommonStateDim);
+
+        arma::vec xj(N, arma::fill::zeros);
+        arma::mat Pj(N, N, arma::fill::zeros);
+
+        xj.subvec(0, nj - 1) = x.subvec(0, nj - 1);
+        if (nj < N) {
+            xj.subvec(nj, N - 1).zeros();
+        }
+
+        Pj.submat(0, 0, nj - 1, nj - 1) = P.submat(0, 0, nj - 1, nj - 1);
+        for (arma::uword i = nj; i < N; ++i) {
+            Pj(i, i) = imm.immDefaultVariance;
+        }
+
+        imm.subModelStates[J] = xj;
+        imm.subModelCovs[J] = Pj;
+
+        IMMInitHelper<J + 1, Total>::run(imm, x, P);
+    }
+};
+
+template <arma::uword Total>
+struct IMMInitHelper<Total, Total> {
+    template <typename IMMType>
+    static void run(IMMType& /*imm*/, const arma::vec& /*x*/, const arma::mat& /*P*/) {}
+};
+
+// Sub-model predict: propagate each sub-model using its own f/F/Q
+template <arma::uword J, arma::uword Total>
+struct IMMPredictHelper {
+    template <typename IMMType>
+    static void run(IMMType& imm, double dt) {
+        using SubModel = typename std::tuple_element<J, typename IMMType::SubModelTuple>::type;
+        const arma::uword nj = static_cast<arma::uword>(state_dim_of<SubModel>::value);
+        const arma::uword N = static_cast<arma::uword>(IMMType::kCommonStateDim);
+
+        arma::vec xj_native = imm.mixedStates[J].subvec(0, nj - 1);
+        arma::mat Pj_native = imm.mixedCovs[J].submat(0, 0, nj - 1, nj - 1);
+
+        const SubModel& model = std::get<J>(imm.subModels);
+        arma::vec xj_pred = model.f(xj_native, dt);
+        arma::mat Fj = model.F(xj_native, dt);
+        arma::mat Qj = model.Q(dt);
+
+        arma::mat Pj_pred_native = Fj * Pj_native * Fj.t() + Qj;
+
+        arma::vec xj_common(N, arma::fill::zeros);
+        arma::mat Pj_common(N, N, arma::fill::zeros);
+
+        xj_common.subvec(0, nj - 1) = xj_pred;
+        Pj_common.submat(0, 0, nj - 1, nj - 1) = Pj_pred_native;
+
+        if (nj < N) {
+            xj_common.subvec(nj, N - 1) = imm.mixedStates[J].subvec(nj, N - 1);
+            for (arma::uword i = nj; i < N; ++i) {
+                Pj_common(i, i) = imm.immDefaultVariance;
+            }
+        }
+
+        imm.subModelStates[J] = xj_common;
+        imm.subModelCovs[J] = Pj_common;
+
+        IMMPredictHelper<J + 1, Total>::run(imm, dt);
+    }
+};
+
+template <arma::uword Total>
+struct IMMPredictHelper<Total, Total> {
+    template <typename IMMType>
+    static void run(IMMType& /*imm*/, double /*dt*/) {}
+};
+
+// Sub-model update: EKF update for each sub-model
+template <arma::uword J, arma::uword Total>
+struct IMMUpdateHelper {
+    template <typename IMMType, typename MeasModel, typename Platform>
+    static void run(IMMType& imm, const arma::vec& z, const arma::mat& R,
+                    const MeasModel& measModel, const Platform& platform) {
+        using FullIMM = IMMType;
+
+        arma::vec& xj = imm.subModelStates[J];
+        arma::mat& Pj = imm.subModelCovs[J];
+
+        arma::mat Hj = measModel.template H<FullIMM>(xj, platform);
+        arma::vec z_pred = measModel.template h<FullIMM>(xj, platform);
+
+        arma::vec innov = z - z_pred;
+        auto isAngle = measModel.isAngularComponent();
+        for (arma::uword k = 0; k < static_cast<arma::uword>(isAngle.size()); ++k) {
+            if (isAngle[static_cast<size_t>(k)]) {
+                double diff = z(k) - z_pred(k);
+                while (diff > M_PI)  diff -= 2.0 * M_PI;
+                while (diff < -M_PI) diff += 2.0 * M_PI;
+                innov(k) = diff;
+            }
+        }
+
+        arma::mat Sj = Hj * Pj * Hj.t() + R;
+        arma::mat Kj = arma::solve(Sj, Hj * Pj).t();
+
+        xj = xj + Kj * innov;
+
+        const arma::uword n = xj.n_rows;
+        arma::mat I = arma::eye(n, n);
+        arma::mat IKH = I - Kj * Hj;
+        Pj = IKH * Pj * IKH.t() + Kj * R * Kj.t();
+        Pj = (Pj + Pj.t()) * 0.5;
+
+        imm.subModelInnovations[J] = innov;
+        imm.subModelInnovationCovs[J] = Sj;
+
+        IMMUpdateHelper<J + 1, Total>::run(imm, z, R, measModel, platform);
+    }
+};
+
+template <arma::uword Total>
+struct IMMUpdateHelper<Total, Total> {
+    template <typename IMMType, typename MeasModel, typename Platform>
+    static void run(IMMType& /*imm*/, const arma::vec& /*z*/, const arma::mat& /*R*/,
+                    const MeasModel& /*measModel*/, const Platform& /*platform*/) {}
+};
+
+// ---------------------------------------------------------------------------
 // IMM meta-motion-model
+// ---------------------------------------------------------------------------
 template <typename... Models>
 struct IMM {
     static_assert(sizeof...(Models) > 0, "IMM requires at least one sub-model");
@@ -104,6 +240,9 @@ struct IMM {
     // Number of sub-models - use enum for compile-time constant
     enum { kNumModels = sizeof...(Models) };
     enum { kCommonStateDim = max_state_dim<Models...>::value };
+
+    // Expose the sub-model tuple type so helpers can access it
+    using SubModelTuple = std::tuple<Models...>;
 
     // Transition probability matrix [from][to] (Markov chain)
     arma::mat transitionMatrix;
@@ -160,6 +299,13 @@ struct IMM {
         return std::get<N>(subModels);
     }
 
+    // Initialize sub-model states from common state (called on filter setState)
+    // Each sub-model gets the projection of the common state onto its native dimensions.
+    // Unmapped dimensions get zero state and immDefaultVariance covariance.
+    void initSubModels(const arma::vec& x, const arma::mat& P) {
+        IMMInitHelper<0, static_cast<arma::uword>(kNumModels)>::run(*this, x, P);
+    }
+
     // Interaction/mixing step (spec:L600-605)
     // Compute mixing probabilities mu_{i|j} = p_{ij} * mu_i / c_j
     // Produce mixed initial state and covariance for each sub-model j
@@ -205,6 +351,24 @@ struct IMM {
                 mixedCovs[j] += mixingProbs[j][i] * (subModelCovs[i] + diff * diff.t());
             }
         }
+    }
+
+    // Predict all sub-models using their own f/F/Q (spec:L615)
+    // Must be called after interact(), which fills mixedStates/mixedCovs.
+    // After this call, subModelStates/subModelCovs hold predicted common-space states.
+    void predictSubModels(double dt) {
+        IMMPredictHelper<0, static_cast<arma::uword>(kNumModels)>::run(*this, dt);
+    }
+
+    // Update all sub-models with measurement z (spec:L618)
+    // Uses EKF update equations with common-space H from the measurement model.
+    // Must be called after predictSubModels().
+    // Fills subModelInnovations/subModelInnovationCovs for weight update.
+    template <typename MeasModel, typename Platform>
+    void updateSubModels(const arma::vec& z, const arma::mat& R,
+                         const MeasModel& measModel, const Platform& platform) {
+        IMMUpdateHelper<0, static_cast<arma::uword>(kNumModels)>::run(
+            *this, z, R, measModel, platform);
     }
 
     // Update model probabilities via Bayes' rule (spec:L607)

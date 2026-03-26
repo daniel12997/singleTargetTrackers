@@ -76,6 +76,8 @@ public:
         P_ = P;
         enforceSymmetry(P_);
         initialized_ = true;
+        // For IMM motion models, distribute common state to sub-models
+        initSubModelsIfIMM(x, P, is_imm<MotionModel>{});
     }
 
     // Get state estimate (target-only for AugmentedState, full state otherwise)
@@ -189,6 +191,15 @@ protected:
     void enforceSymmetry(arma::mat& P) {
         P = (P + P.t()) / 2.0;
     }
+
+    // Helper: initSubModels for IMM motion models — distribute common state to sub-models
+    // Protected so derived filters (EKF) can call it from their setState overrides
+    void initSubModelsIfIMM(const arma::vec& x, const arma::mat& P, std::true_type) {
+        motionModel_.initSubModels(x, P);
+    }
+
+    // Helper: initSubModels for non-IMM motion models — no-op
+    void initSubModelsIfIMM(const arma::vec& /*x*/, const arma::mat& /*P*/, std::false_type) {}
 
 private:
     // Helper: getModelProbabilities implementation for IMM motion models

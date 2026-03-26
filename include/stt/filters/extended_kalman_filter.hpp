@@ -72,6 +72,8 @@ private:
         Base::P_ = P;
         Base::enforceSymmetry(Base::P_);
         Base::initialized_ = true;
+        // For IMM motion models, distribute common state to sub-models
+        Base::initSubModelsIfIMM(x, P, is_imm<MotionModel>{});
     }
 
     // Helper: setState for AugmentedState (builds augmented state)
@@ -101,9 +103,27 @@ private:
         predictImpl_AugmentedState(dt, platform, is_augmented_state<PlatformPolicy>{});
     }
 
-    // Standard predict (non-AugmentedState): dispatch on kIsAngleSpace
+    // Standard predict (non-AugmentedState): dispatch on IMM first, then kIsAngleSpace
     template <typename Platform>
     void predictImpl_AugmentedState(double dt, const Platform& platform, std::false_type) {
+        predictImpl_IMM(dt, platform, typename is_imm<MotionModel>::type{});
+    }
+
+    // IMM predict path (spec:L613-615)
+    // 1. interact() — mix sub-model states
+    // 2. predictSubModels() — propagate each sub-model with its own f/F/Q
+    // 3. combine() — merge into common state/cov
+    template <typename Platform>
+    void predictImpl_IMM(double dt, const Platform& /*platform*/, std::true_type) {
+        Base::motionModel_.interact(Base::x_, Base::P_);
+        Base::motionModel_.predictSubModels(dt);
+        Base::motionModel_.combine(Base::x_, Base::P_);
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Non-IMM predict path: dispatch on kIsAngleSpace
+    template <typename Platform>
+    void predictImpl_IMM(double dt, const Platform& platform, std::false_type) {
         predictImpl_AngleSpace(dt, platform,
             std::integral_constant<bool, state_traits<MotionModel>::kIsAngleSpace>{});
     }
@@ -167,10 +187,48 @@ private:
         updateImpl_AugmentedState(z, R, platform, is_augmented_state<PlatformPolicy>{});
     }
 
-    // Standard update for non-AugmentedState, handles MeasNoiseProp
+    // Standard update (non-AugmentedState): dispatch on IMM first
     template <typename Platform>
     void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
                                    const Platform& platform, std::false_type) {
+        updateImpl_IMM(z, R, platform, typename is_imm<MotionModel>::type{});
+    }
+
+    // IMM update path (spec:L617-621)
+    // 1. updateSubModels() — EKF update for each sub-model
+    // 2. updateModelProbs() — Bayesian weight update from likelihoods
+    // 3. combine() — merge into common state/cov; store combined innovation
+    template <typename Platform>
+    void updateImpl_IMM(const arma::vec& z, const arma::mat& R,
+                        const Platform& platform, std::true_type) {
+        Base::motionModel_.updateSubModels(z, R, Base::measModel_, platform);
+        Base::motionModel_.updateModelProbs();
+        Base::motionModel_.combine(Base::x_, Base::P_);
+        Base::enforceSymmetry(Base::P_);
+
+        // Update combined innovation for diagnostics (probability-weighted)
+        const arma::uword kNumModels = static_cast<arma::uword>(
+            std::remove_reference<decltype(Base::motionModel_)>::type::kNumModels);
+        arma::vec probs = Base::motionModel_.getModelProbabilities();
+        Base::innovation_.zeros(z.n_rows);
+        for (arma::uword j = 0; j < kNumModels; ++j) {
+            Base::innovation_ += probs(j) * Base::motionModel_.subModelInnovations[j];
+        }
+        // Combined S: use first sub-model's S as representative (or leave from last update)
+        Base::S_ = Base::motionModel_.subModelInnovationCovs[0];
+    }
+
+    // Non-IMM, non-AugmentedState update path: handles MeasNoiseProp
+    template <typename Platform>
+    void updateImpl_IMM(const arma::vec& z, const arma::mat& R,
+                        const Platform& platform, std::false_type) {
+        updateImpl_NonAugmented(z, R, platform);
+    }
+
+    // Standard EKF update (non-IMM, non-AugmentedState): handles MeasNoiseProp
+    template <typename Platform>
+    void updateImpl_NonAugmented(const arma::vec& z, const arma::mat& R,
+                                  const Platform& platform) {
         // Compute R_effective: R + Jp * Cp * Jp^T for MeasNoiseProp (spec:L59)
         arma::mat R_effective = computeREffective(z, R, platform);
 

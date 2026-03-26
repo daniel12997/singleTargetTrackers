@@ -88,7 +88,22 @@ private:
     }
 
     template <typename Platform>
-    void predictImpl(double dt, const Platform& /*platform*/) {
+    void predictImpl(double dt, const Platform& platform) {
+        predictImpl_IMM(dt, platform, typename is_imm<MotionModel>::type{});
+    }
+
+    // IMM predict: interact → predictSubModels → combine (spec:L613-615)
+    template <typename Platform>
+    void predictImpl_IMM(double dt, const Platform& /*platform*/, std::true_type) {
+        Base::motionModel_.interact(Base::x_, Base::P_);
+        Base::motionModel_.predictSubModels(dt);
+        Base::motionModel_.combine(Base::x_, Base::P_);
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Non-IMM predict: standard UKF unscented transform
+    template <typename Platform>
+    void predictImpl_IMM(double dt, const Platform& /*platform*/, std::false_type) {
         // Cache pre-predict state for state-dependent Q (frozen-coefficient, spec:L552)
         Base::motionModel_.cacheState(Base::x_);
 
@@ -118,6 +133,33 @@ private:
 
     template <typename Platform>
     void updateImpl(const arma::vec& z, const arma::mat& R, const Platform& platform) {
+        updateImpl_IMM(z, R, platform, typename is_imm<MotionModel>::type{});
+    }
+
+    // IMM update: updateSubModels → updateModelProbs → combine (spec:L617-621)
+    template <typename Platform>
+    void updateImpl_IMM(const arma::vec& z, const arma::mat& R,
+                        const Platform& platform, std::true_type) {
+        Base::motionModel_.updateSubModels(z, R, Base::measModel_, platform);
+        Base::motionModel_.updateModelProbs();
+        Base::motionModel_.combine(Base::x_, Base::P_);
+        Base::enforceSymmetry(Base::P_);
+
+        // Probability-weighted combined innovation for diagnostics
+        const arma::uword kNumModels = static_cast<arma::uword>(
+            std::remove_reference<decltype(Base::motionModel_)>::type::kNumModels);
+        arma::vec probs = Base::motionModel_.getModelProbabilities();
+        Base::innovation_.zeros(z.n_rows);
+        for (arma::uword j = 0; j < kNumModels; ++j) {
+            Base::innovation_ += probs(j) * Base::motionModel_.subModelInnovations[j];
+        }
+        Base::S_ = Base::motionModel_.subModelInnovationCovs[0];
+    }
+
+    // Non-IMM update: standard UKF unscented transform
+    template <typename Platform>
+    void updateImpl_IMM(const arma::vec& z, const arma::mat& R,
+                        const Platform& platform, std::false_type) {
         const arma::uword n = Base::x_.n_rows;
         const arma::uword m = z.n_rows;
         auto isAngle = Base::measModel_.isAngularComponent();
