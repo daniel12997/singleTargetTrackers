@@ -87,8 +87,13 @@ private:
         return sp;
     }
 
-    void predictImpl(double dt) {
+    template <typename Platform>
+    void predictImpl(double dt, const Platform& /*platform*/) {
+        // Cache pre-predict state for state-dependent Q (frozen-coefficient, spec:L552)
+        Base::motionModel_.cacheState(Base::x_);
+
         const arma::uword n = Base::x_.n_rows;
+        // Generate sigma points from current (pre-predict) state
         SigmaPoints sp = generateSigmaPoints(Base::x_, Base::P_);
 
         // Propagate sigma points through f(x, dt)
@@ -106,16 +111,9 @@ private:
             arma::vec dx = Xi.col(i) - Base::x_;
             Base::P_ += sp.wc(i) * dx * dx.t();
         }
-        // Cache state for state-dependent Q (needed by CTRV)
-        Base::motionModel_.cacheState(Base::x_);
-        // Q evaluated at predicted state (additive, spec:L226)
+        // Add process noise (Q evaluated at pre-predict state)
         Base::P_ += Base::motionModel_.Q(dt);
         Base::enforceSymmetry(Base::P_);
-    }
-
-    template <typename Platform>
-    void predictImpl(double dt, const Platform& /*platform*/) {
-        predictImpl(dt);
     }
 
     template <typename Platform>

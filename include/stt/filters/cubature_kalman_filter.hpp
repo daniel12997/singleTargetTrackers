@@ -66,7 +66,11 @@ private:
 
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
+        // Cache pre-predict state for state-dependent Q (frozen-coefficient, spec:L552)
+        Base::motionModel_.cacheState(Base::x_);
+
         const arma::uword n = Base::x_.n_rows;
+        // Generate cubature points from current (pre-predict) state
         CubaturePoints cp = generateCubaturePoints(Base::x_, Base::P_);
 
         arma::mat Xi(n, 2 * n);
@@ -83,8 +87,7 @@ private:
             arma::vec dx = Xi.col(i) - Base::x_;
             Base::P_ += cp.weight * dx * dx.t();
         }
-        // Cache state for state-dependent Q (needed by CTRV)
-        Base::motionModel_.cacheState(Base::x_);
+        // Add process noise (Q evaluated at pre-predict state)
         Base::P_ += Base::motionModel_.Q(dt);
         Base::enforceSymmetry(Base::P_);
     }
