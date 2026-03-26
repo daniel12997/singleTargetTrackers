@@ -221,11 +221,9 @@ public:
         enforceSymmetry(P_at_late);
 
         // Propagate correction forward through all subsequent history entries (spec:L450)
+        // propagateCorrection calls base_.setState(x_corrected, P_corrected) internally
+        // to set the current-time state; do not overwrite it here.
         propagateCorrection(static_cast<arma::uword>(history_idx), x_at_late, P_at_late);
-
-        // Finally, update the current state in the base filter to match the
-        // corrected forward prediction
-        base_.setState(x_at_late, P_at_late);
     }
 
     // Forward sensor state accessors
@@ -250,14 +248,9 @@ private:
     void storeTransitionInfo(OOSMHistoryEntry& entry, const arma::vec& x_filtered, double dt) {
         // For EKF/IEKF/SqrtEKF/SchmidtKF, store the Jacobian at the filtered state
         // and compute cross-covariance P_{k+1,k} (spec:L448)
-        try {
-            entry.F = base_.motionModel_.F(x_filtered, dt);
-            // Compute cross-covariance: P_{k+1,k} = F * P_{k|k}
-            entry.P_cross = entry.F * entry.P_filtered;
-        } catch (...) {
-            // If Jacobian method fails, cross-covariance remains uninitialized
-            // This is acceptable for UKF/CKF which compute it differently
-        }
+        entry.F = base_.motionModel_.F(x_filtered, dt);
+        // Compute cross-covariance: P_{k+1,k} = F * P_{k|k}
+        entry.P_cross = entry.F * entry.P_filtered;
     }
 
     // Propagate retroactive correction forward through history (spec:L450)

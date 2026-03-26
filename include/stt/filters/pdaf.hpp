@@ -267,7 +267,10 @@ private:
     double gaussian_likelihood(const arma::vec& innov, const arma::mat& S) const {
         arma::vec d = arma::solve(S, innov);
         double d2 = arma::dot(innov, d);
-        return std::exp(-0.5 * d2);
+        double det_S = arma::det(S);
+        double norm = std::sqrt(std::pow(2.0 * M_PI, static_cast<double>(kMeasDim)) *
+                                std::max(det_S, 1e-300));
+        return std::exp(-0.5 * d2) / norm;
     }
 
     // Friend for accessing protected members
