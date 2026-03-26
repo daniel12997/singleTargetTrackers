@@ -1,0 +1,437 @@
+#ifndef STT_FILTERS_BERNOULLI_PARTICLE_FILTER_HPP
+#define STT_FILTERS_BERNOULLI_PARTICLE_FILTER_HPP
+
+// Bernoulli Particle Filter (spec:L337-362).
+//
+// Extends the bootstrap particle filter to jointly estimate the target's spatial
+// state and its existence probability. The predict step applies a configurable
+// survival probability p_S. The update step incorporates detection probability p_D
+// and clutter density lambda_c to update both the spatial distribution and the
+// existence probability.
+//
+// References:
+//   Mahler, R. P. (2004) "Statistical Multisource-Multitarget Information Fusion"
+//   Tobias, M. & Lanterman, A. D. (2004) "Probability hypothesis density...
+
+#include <stt/filters/filter_base.hpp>
+#include <stt/platform/augmented_state.hpp>
+#include <stt/utils/angle_wrap.hpp>
+#include <armadillo>
+#include <cmath>
+#include <algorithm>
+#include <random>
+
+namespace stt {
+
+// Parameters for Bernoulli Particle Filter
+template <typename MotionModel>
+struct BernoulliPFParams : public MotionModel {
+    // Inherited from MotionModel: q, etc.
+
+    // Particle filter parameters
+    arma::uword numParticles = 500;
+    arma::uword resampleThreshold = 250;  // Default: N/2 (spec:L151)
+
+    // Bernoulli-specific parameters
+    double survivalProbability = 0.99;
+    double detectionProbability = 0.9;
+    double clutterDensity = 1e-6;
+    double initialExistenceProbability = 0.5;  // Default: 0.5 (spec:L155)
+
+    // Filter parameters
+    bool enableSmoothing = false;
+    arma::mat initialSensorCov = arma::eye(3, 3) * 100.0;  // For AugmentedState (spec:L185)
+};
+
+template <typename MotionModel, typename MeasurementModel,
+          typename PlatformPolicy = NonePlatform>
+class BernoulliPF
+    : public FilterBase<BernoulliPF<MotionModel, MeasurementModel, PlatformPolicy>,
+                        MotionModel, MeasurementModel, PlatformPolicy> {
+    using Base = FilterBase<BernoulliPF, MotionModel, MeasurementModel, PlatformPolicy>;
+    friend Base;
+
+public:
+    explicit BernoulliPF(const BernoulliPFParams<MotionModel>& params) {
+        Base::motionModel_ = static_cast<const MotionModel&>(params);
+        numParticles_ = params.numParticles;
+        resampleThreshold_ = params.resampleThreshold;
+        survivalProbability_ = params.survivalProbability;
+        detectionProbability_ = params.detectionProbability;
+        clutterDensity_ = params.clutterDensity;
+        existenceProbability_ = params.initialExistenceProbability;
+        initialSensorCov_ = params.initialSensorCov;
+
+        // Initialize particle storage
+        particles_ = arma::mat(Base::kStateDim, numParticles_, arma::fill::zeros);
+        weights_ = arma::vec(numParticles_, arma::fill::ones) / static_cast<double>(numParticles_);
+    }
+
+    // Override setState to initialize particles
+    void setState(const arma::vec& x, const arma::mat& P) {
+        setStateImpl(x, P, is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Get existence probability
+    double getExistenceProbability() const {
+        return existenceProbability_;
+    }
+
+    // Set particles and weights directly
+    void setParticles(const arma::mat& particles, const arma::vec& weights) {
+        if (particles.n_cols != numParticles_ || weights.n_rows != numParticles_) {
+            throw std::invalid_argument("Particle and weight dimensions must match numParticles");
+        }
+        particles_ = particles;
+        weights_ = weights / arma::sum(weights);  // Normalize weights
+        updateStateFromParticles();
+    }
+
+    // Update with no detection
+    void updateNoDetection() {
+        // (spec:L360): p_exist_updated = (1 - p_D) * p_exist_predicted / (1 - p_D * p_exist_predicted)
+        double numerator = (1.0 - detectionProbability_) * existenceProbability_;
+        double denominator = 1.0 - detectionProbability_ * existenceProbability_;
+        if (denominator > 0.0) {
+            existenceProbability_ = numerator / denominator;
+        }
+        // Clamp to ensure p_exist > 0 (spec:L358)
+        existenceProbability_ = std::max(existenceProbability_, 1e-10);
+    }
+
+    // Get effective sample size
+    double getESS() const {
+        double sum_sq = arma::sum(weights_ % weights_);
+        if (sum_sq > 0.0) {
+            return 1.0 / sum_sq;
+        }
+        return 0.0;
+    }
+
+private:
+    arma::uword numParticles_;
+    arma::uword resampleThreshold_;
+    double survivalProbability_;
+    double detectionProbability_;
+    double clutterDensity_;
+    double existenceProbability_;
+
+    arma::mat particles_;  // Column vectors are particles (spec:L232)
+    arma::vec weights_;    // Particle weights
+    arma::mat initialSensorCov_;
+    bool sensorInitialized_ = false;
+
+    // Helper: setState for non-AugmentedState
+    void setStateImpl(const arma::vec& x, const arma::mat& P, std::false_type) {
+        // Draw particles from N(x, P) (spec:L232)
+        arma::vec mu = x;
+        arma::mat L = arma::chol(P, "lower");
+        particles_ = arma::repmat(mu, 1, numParticles_) + L * arma::randn(Base::kStateDim, numParticles_);
+        weights_.fill(1.0 / static_cast<double>(numParticles_));
+
+        // Update state and covariance
+        updateStateFromParticles();
+        Base::initialized_ = true;
+    }
+
+    // Helper: setState for AugmentedState
+    void setStateImpl(const arma::vec& x, const arma::mat& P, std::true_type) {
+        const int augDim = PlatformPolicy::kAugDim;
+        const int targetDim = Base::kStateDim;
+        const int totalDim = targetDim + augDim;
+
+        if (initialSensorCov_.n_rows != augDim || initialSensorCov_.n_cols != augDim) {
+            throw std::invalid_argument("initialSensorCov must match AugmentedState dimension");
+        }
+
+        // Draw particles from N(x, P) for target part (spec:L232)
+        arma::vec mu = x;
+        arma::mat L = arma::chol(P, "lower");
+        arma::mat target_particles = arma::repmat(mu, 1, numParticles_) + L * arma::randn(targetDim, numParticles_);
+
+        // Build augmented particles: [target_particles; sensor_state]
+        particles_ = arma::zeros(totalDim, numParticles_);
+        particles_.submat(0, 0, targetDim - 1, numParticles_ - 1) = target_particles;
+
+        weights_.fill(1.0 / static_cast<double>(numParticles_));
+
+        // Build augmented state and covariance
+        arma::vec target_state = arma::mean(particles_.submat(0, 0, targetDim - 1, numParticles_ - 1), 1);
+        Base::x_ = arma::join_vert(target_state, arma::zeros(augDim));
+
+        Base::P_ = arma::zeros(totalDim, totalDim);
+        Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) = P;
+        Base::P_.submat(targetDim, targetDim, totalDim - 1, totalDim - 1) = initialSensorCov_;
+
+        Base::enforceSymmetry(Base::P_);
+        Base::initialized_ = true;
+    }
+
+    // Update state and covariance from particles (weighted mean and sample covariance)
+    void updateStateFromParticles() {
+        updateStateFromParticlesImpl(is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Non-AugmentedState: compute weighted mean and covariance
+    void updateStateFromParticlesImpl(std::false_type) {
+        // Compute weighted mean (spec:L232)
+        Base::x_ = particles_ * weights_;
+
+        // Compute weighted sample covariance (spec:L232)
+        arma::mat centered = particles_.each_col() - Base::x_;
+        Base::P_ = centered * arma::diagmat(weights_) * centered.t();
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // AugmentedState: compute weighted mean for target part only
+    void updateStateFromParticlesImpl(std::true_type) {
+        const int targetDim = Base::kStateDim;
+        const int augDim = PlatformPolicy::kAugDim;
+
+        // Compute weighted mean of target particles
+        arma::vec target_weighted_mean = particles_.submat(0, 0, targetDim - 1, particles_.n_cols - 1) * weights_;
+
+        // Keep sensor state as-is from last update
+        arma::vec sensor_state = Base::x_.subvec(targetDim, targetDim + augDim - 1);
+        Base::x_ = arma::join_vert(target_weighted_mean, sensor_state);
+
+        // Compute weighted sample covariance for target part
+        arma::mat target_centered = particles_.submat(0, 0, targetDim - 1, particles_.n_cols - 1).each_col() - target_weighted_mean;
+        arma::mat P_target = target_centered * arma::diagmat(weights_) * target_centered.t();
+
+        Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) = P_target;
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Perform systematic resampling when ESS drops below threshold (spec:L230, L1066-1067)
+    void resampleIfNeeded() {
+        double ess = getESS();
+        if (ess < static_cast<double>(resampleThreshold_)) {
+            systematicResample();
+        }
+    }
+
+    // Systematic resampling algorithm
+    void systematicResample() {
+        arma::vec cumsum_weights = arma::cumsum(weights_);
+        arma::mat new_particles = arma::zeros(particles_.n_rows, numParticles_);
+        arma::vec new_weights(numParticles_, arma::fill::ones);
+        new_weights /= static_cast<double>(numParticles_);
+
+        double u = arma::randu() / static_cast<double>(numParticles_);
+        arma::uword j = 0;
+
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            double target = u + static_cast<double>(i) / static_cast<double>(numParticles_);
+            while (j < numParticles_ - 1 && cumsum_weights(j) < target) {
+                j++;
+            }
+            new_particles.col(i) = particles_.col(j);
+        }
+
+        particles_ = new_particles;
+        weights_ = new_weights;
+    }
+
+    // Template dispatch for predict
+    template <typename Platform>
+    void predictImpl(double dt, const Platform& platform) {
+        predictImpl_AugmentedState(dt, platform, is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Standard predict (non-AugmentedState)
+    template <typename Platform>
+    void predictImpl_AugmentedState(double dt, const Platform& /*platform*/, std::false_type) {
+        // Propagate each particle through motion model + process noise (spec:L228)
+        arma::mat Q = Base::motionModel_.Q(dt);
+        arma::mat L_Q = arma::chol(Q, "lower");
+
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec f_x = Base::motionModel_.f(particles_.col(i), dt);
+            arma::vec noise = L_Q * arma::randn(Base::kStateDim);
+            particles_.col(i) = f_x + noise;
+        }
+
+        // Update existence probability: p_exist_predicted = p_S * p_exist (spec:L358)
+        existenceProbability_ *= survivalProbability_;
+        // Clamp to ensure p_exist > 0 (spec:L358)
+        existenceProbability_ = std::max(existenceProbability_, 1e-10);
+
+        updateStateFromParticles();
+    }
+
+    // Augmented predict
+    template <typename Platform>
+    void predictImpl_AugmentedState(double dt, const Platform& /*platform*/, std::true_type) {
+        const int targetDim = Base::kStateDim;
+        const int augDim = PlatformPolicy::kAugDim;
+
+        arma::mat Q = Base::motionModel_.Q(dt);
+        arma::mat L_Q = arma::chol(Q, "lower");
+
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec target_part = particles_.submat(0, i, targetDim - 1, i);
+            arma::vec f_x = Base::motionModel_.f(target_part, dt);
+            arma::vec noise = L_Q * arma::randn(targetDim);
+            particles_.submat(0, i, targetDim - 1, i) = f_x + noise;
+            // Sensor state propagates as identity (unchanged)
+        }
+
+        // Update existence probability
+        existenceProbability_ *= survivalProbability_;
+        existenceProbability_ = std::max(existenceProbability_, 1e-10);
+
+        updateStateFromParticles();
+    }
+
+    // Template dispatch for update
+    template <typename Platform>
+    void updateImpl(const arma::vec& z, const arma::mat& R, const Platform& platform) {
+        updateImpl_AugmentedState(z, R, platform, is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Standard update for non-AugmentedState
+    template <typename Platform>
+    void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
+                                   const Platform& platform, std::false_type) {
+        // Compute likelihood for each particle: p(z | x_i) = N(z; h(x_i), R) (spec:L359)
+        arma::vec likelihoods(numParticles_);
+        double sum_likelihood = 0.0;
+
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec z_pred = Base::measModel_.template h<MotionModel>(particles_.col(i), platform);
+            arma::vec innovation = z - z_pred;
+
+            // Apply angle wrapping for angular components (spec:L728)
+            auto isAngle = Base::measModel_.isAngularComponent();
+            for (size_t j = 0; j < isAngle.size(); ++j) {
+                if (isAngle[j]) {
+                    innovation(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(z_pred(j));
+                }
+            }
+
+            // Gaussian likelihood: p(z | x_i) = N(z; h(x_i), R)
+            double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
+            double likelihood = std::exp(-0.5 * mahal_sq) / std::sqrt(std::pow(2.0 * M_PI, Base::kMeasDim) * arma::det(R));
+            likelihoods(i) = likelihood;
+            sum_likelihood += likelihoods(i);
+        }
+
+        // Compute spatial likelihood L = sum_i w_i * p(z | x_i) (spec:L359)
+        double L = 0.0;
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            L += weights_(i) * likelihoods(i);
+        }
+
+        // Update particle weights (spec:L359)
+        weights_ %= likelihoods;  // Element-wise multiply
+        double sum_weights = arma::sum(weights_);
+        if (sum_weights > 1e-100) {
+            weights_ /= sum_weights;
+        } else {
+            // Degenerate case: reset to equal weights
+            weights_.fill(1.0 / static_cast<double>(numParticles_));
+        }
+
+        // Update existence probability: p_exist_updated = (p_D * L) * p_exist_predicted / (p_D * L * p_exist_predicted + lambda_c * (1 - p_exist_predicted))
+        // (spec:L359)
+        double numerator = detectionProbability_ * L * existenceProbability_;
+        double denominator = detectionProbability_ * L * existenceProbability_ + clutterDensity_ * (1.0 - existenceProbability_);
+        if (denominator > 0.0) {
+            existenceProbability_ = numerator / denominator;
+        }
+        // Clamp to ensure p_exist > 0
+        existenceProbability_ = std::max(existenceProbability_, 1e-10);
+
+        // Update innovation/S for filter interface
+        Base::innovation_ = z - Base::measModel_.template h<MotionModel>(Base::x_, platform);
+        Base::S_ = Base::measModel_.template H<MotionModel>(Base::x_, platform) * Base::P_ *
+                   Base::measModel_.template H<MotionModel>(Base::x_, platform).t() + R;
+
+        // Perform resampling if needed (spec:L230, L1066-1067)
+        resampleIfNeeded();
+
+        // Update state and covariance from particles
+        updateStateFromParticles();
+    }
+
+    // Augmented update
+    template <typename Platform>
+    void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
+                                   const Platform& platform, std::true_type) {
+        const int targetDim = Base::kStateDim;
+
+        // On first update, initialize sensor state with platform position (spec:L185)
+        if (!sensorInitialized_) {
+            const arma::uword sensorStart = static_cast<arma::uword>(targetDim);
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                particles_.submat(sensorStart, i, sensorStart + 2, i) = platform.position;
+            }
+            sensorInitialized_ = true;
+        }
+
+        // Compute likelihood for each particle
+        arma::vec likelihoods(numParticles_);
+        double sum_likelihood = 0.0;
+
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec x_target = particles_.submat(0, i, targetDim - 1, i);
+            arma::vec z_pred = Base::measModel_.template h<MotionModel>(x_target, platform);
+            arma::vec innovation = z - z_pred;
+
+            // Apply angle wrapping
+            auto isAngle = Base::measModel_.isAngularComponent();
+            for (size_t j = 0; j < isAngle.size(); ++j) {
+                if (isAngle[j]) {
+                    innovation(j) = AngleWrap<double>(z(j)) - AngleWrap<double>(z_pred(j));
+                }
+            }
+
+            // Gaussian likelihood
+            double mahal_sq = arma::dot(innovation, arma::solve(R, innovation));
+            double likelihood = std::exp(-0.5 * mahal_sq) / std::sqrt(std::pow(2.0 * M_PI, Base::kMeasDim) * arma::det(R));
+            likelihoods(i) = likelihood;
+            sum_likelihood += likelihoods(i);
+        }
+
+        // Compute spatial likelihood
+        double L = 0.0;
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            L += weights_(i) * likelihoods(i);
+        }
+
+        // Update particle weights
+        weights_ %= likelihoods;
+        double sum_weights = arma::sum(weights_);
+        if (sum_weights > 1e-100) {
+            weights_ /= sum_weights;
+        } else {
+            weights_.fill(1.0 / static_cast<double>(numParticles_));
+        }
+
+        // Update existence probability
+        double numerator = detectionProbability_ * L * existenceProbability_;
+        double denominator = detectionProbability_ * L * existenceProbability_ + clutterDensity_ * (1.0 - existenceProbability_);
+        if (denominator > 0.0) {
+            existenceProbability_ = numerator / denominator;
+        }
+        existenceProbability_ = std::max(existenceProbability_, 1e-10);
+
+        // Update innovation/S for filter interface
+        arma::vec x_target = Base::x_.subvec(0, targetDim - 1);
+        Base::innovation_ = z - Base::measModel_.template h<MotionModel>(x_target, platform);
+        Base::S_ = Base::measModel_.template H<MotionModel>(x_target, platform) *
+                   Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) *
+                   Base::measModel_.template H<MotionModel>(x_target, platform).t() + R;
+
+        // Perform resampling if needed
+        resampleIfNeeded();
+
+        // Update state and covariance from particles
+        updateStateFromParticles();
+    }
+};
+
+}  // namespace stt
+
+#endif  // STT_FILTERS_BERNOULLI_PARTICLE_FILTER_HPP

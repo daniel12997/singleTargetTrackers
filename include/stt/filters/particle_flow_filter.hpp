@@ -1,0 +1,288 @@
+#ifndef STT_FILTERS_PARTICLE_FLOW_FILTER_HPP
+#define STT_FILTERS_PARTICLE_FLOW_FILTER_HPP
+
+// Particle Flow Filter (spec:L364-390).
+//
+// Moves particles from prior to posterior via continuous flow. Unlike bootstrap PF,
+// all particles retain equal weight 1/N throughout — no importance weighting or
+// resampling. Supports two flow types:
+//   - ExactDaumHuang: deterministic exact flow (Daum & Huang, 2007)
+//   - GromovStochastic: stochastic flow with Langevin dynamics
+//
+// The exact Daum-Huang flow moves each particle x along an ODE parameterized by
+// lambda ∈ [0, 1]:
+//   dx/dlambda = A(lambda) * (x - x_bar) + b(lambda)
+//
+// where:
+//   M(lambda) = (lambda * H * P_bar * H^T + R)^{-1}
+//   A(lambda) = -(1/2) * P_bar * H^T * M(lambda) * H
+//   b(lambda) = (I + 2*lambda*A(lambda)) * P_bar * H^T * M(lambda) * (z - H*x_bar)
+//
+// For nonlinear measurement models, H is the Jacobian linearized at the prior mean.
+//
+// References:
+//   Daum & Huang (2007) "Particle flow with non-linear prediction and update step"
+//   Li & Coates (2017) "Particle filtering" in Handbook of Nonlinear Filtering
+//   Daum, Huang & Noushin (2016) MFI
+
+#include <stt/filters/filter_base.hpp>
+#include <stt/platform/augmented_state.hpp>
+#include <stt/platform/covariance_platform.hpp>
+#include <stt/platform/none_platform.hpp>
+#include <stt/utils/angle_wrap.hpp>
+#include <armadillo>
+#include <type_traits>
+#include <cmath>
+#include <vector>
+
+namespace stt {
+
+// Flow type enumeration
+enum class FlowType {
+    ExactDaumHuang,   // Deterministic exact flow (spec:L370-378)
+    GromovStochastic  // Stochastic flow with diffusion (spec:L380-388)
+};
+
+// Particle Flow Filter parameters
+template <typename MotionModel>
+struct ParticleFlowParams : public MotionModel {
+    arma::uword numParticles = 100;
+    FlowType flowType = FlowType::ExactDaumHuang;
+    arma::uword numFlowSteps = 30;
+    double flowEpsilon = 0.1;  // Tikhonov regularization for GromovStochastic (spec:L157)
+    double refLat = 0.0;
+    double refLon = 0.0;
+    double refAlt = 0.0;
+    bool enableSmoothing = false;
+};
+
+template <typename MotionModel, typename MeasurementModel,
+          typename PlatformPolicy = NonePlatform>
+class ParticleFlowFilter
+    : public FilterBase<ParticleFlowFilter<MotionModel, MeasurementModel, PlatformPolicy>,
+                        MotionModel, MeasurementModel, PlatformPolicy> {
+    // ParticleFlowFilter is incompatible with AugmentedState (spec:L390)
+    static_assert(!is_augmented_state<PlatformPolicy>::value,
+        "ParticleFlowFilter is incompatible with AugmentedState (spec:L390)");
+
+    using Base = FilterBase<ParticleFlowFilter, MotionModel, MeasurementModel, PlatformPolicy>;
+    friend Base;
+
+public:
+    explicit ParticleFlowFilter(const ParticleFlowParams<MotionModel>& params)
+        : numParticles_(params.numParticles),
+          flowType_(params.flowType),
+          numFlowSteps_(params.numFlowSteps),
+          flowEpsilon_(params.flowEpsilon),
+          particles_(Base::kStateDim, params.numParticles),
+          weights_(params.numParticles, arma::fill::ones) {
+        Base::motionModel_ = static_cast<const MotionModel&>(params);
+        weights_ /= static_cast<double>(numParticles_);
+    }
+
+    // Set state and covariance: initialize particles from Gaussian
+    void setState(const arma::vec& x, const arma::mat& P) {
+        if (x.n_rows != static_cast<arma::uword>(Base::kStateDim)) {
+            throw std::invalid_argument("State dimension mismatch");
+        }
+        if (P.n_rows != static_cast<arma::uword>(Base::kStateDim) ||
+            P.n_cols != static_cast<arma::uword>(Base::kStateDim)) {
+            throw std::invalid_argument("Covariance dimension mismatch");
+        }
+
+        Base::x_ = x;
+        Base::P_ = P;
+        Base::enforceSymmetry(Base::P_);
+
+        // Initialize particles by drawing from N(x, P) (spec:L232)
+        arma::mat L = arma::chol(Base::P_, "lower");
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            arma::vec noise = arma::randn(Base::kStateDim);
+            particles_.col(i) = x + L * noise;
+        }
+
+        // Equal weights 1/N (spec:L366)
+        weights_.fill(1.0 / static_cast<double>(numParticles_));
+        Base::initialized_ = true;
+    }
+
+    // Set particles and weights directly (for testing)
+    void setParticles(const arma::mat& particles, const arma::vec& weights) {
+        if (particles.n_cols != weights.n_rows) {
+            throw std::invalid_argument("Particle/weight count mismatch");
+        }
+        if (particles.n_rows != static_cast<arma::uword>(Base::kStateDim)) {
+            throw std::invalid_argument("Particle state dimension mismatch");
+        }
+
+        particles_ = particles;
+        weights_ = weights / arma::sum(weights);  // Normalize weights
+        Base::x_ = particles_ * weights_;
+        Base::P_ = computeWeightedCovariance();
+        Base::initialized_ = true;
+    }
+
+    // Get effective sample size (all particles have weight 1/N, so ESS = N)
+    double getESS() const {
+        double sum_sq = arma::sum(weights_ % weights_);
+        return 1.0 / sum_sq;
+    }
+
+private:
+    arma::uword numParticles_;
+    FlowType flowType_;
+    arma::uword numFlowSteps_;
+    double flowEpsilon_;
+
+    arma::mat particles_;  // Nx x numParticles (state vectors as columns)
+    arma::vec weights_;    // numParticles (all equal to 1/N)
+
+    // Compute weighted sample covariance
+    arma::mat computeWeightedCovariance() const {
+        arma::vec mean = particles_ * weights_;
+        arma::mat centered = particles_;
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            centered.col(i) -= mean;
+        }
+
+        arma::mat cov = arma::zeros(Base::kStateDim, Base::kStateDim);
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            cov += weights_(i) * centered.col(i) * centered.col(i).t();
+        }
+        return cov;
+    }
+
+    // Predict: propagate each particle through motion model
+    template <typename Platform>
+    void predictImpl(double dt, const Platform& /*platform*/) {
+        for (arma::uword i = 0; i < numParticles_; ++i) {
+            // Add process noise
+            arma::mat Q = Base::motionModel_.Q(dt);
+            arma::mat L = arma::chol(Q, "lower");
+            arma::vec noise = L * arma::randn(Base::kStateDim);
+
+            // Propagate particle through motion model
+            particles_.col(i) = Base::motionModel_.f(particles_.col(i), dt) + noise;
+        }
+
+        // Update base class state estimate
+        Base::x_ = particles_ * weights_;
+        Base::P_ = computeWeightedCovariance();
+    }
+
+    // Update: apply particle flow
+    template <typename Platform>
+    void updateImpl(const arma::vec& z, const arma::mat& R, const Platform& platform) {
+        if (z.n_rows != static_cast<arma::uword>(Base::kMeasDim)) {
+            throw std::invalid_argument("Measurement dimension mismatch");
+        }
+        if (R.n_rows != static_cast<arma::uword>(Base::kMeasDim) ||
+            R.n_cols != static_cast<arma::uword>(Base::kMeasDim)) {
+            throw std::invalid_argument("Measurement noise covariance dimension mismatch");
+        }
+
+        // Get prior mean and covariance
+        arma::vec x_bar = particles_ * weights_;
+        arma::mat P_bar = computeWeightedCovariance();
+
+        // Linearization point is the prior mean
+        arma::mat H = Base::measModel_.template H<MotionModel>(x_bar, platform);
+        arma::vec h_x = Base::measModel_.template h<MotionModel>(x_bar, platform);
+
+        // Apply particle flow based on flow type
+        if (flowType_ == FlowType::ExactDaumHuang) {
+            applyExactDaumHuangFlow(z, h_x, H, x_bar, P_bar, R);
+        } else {
+            applyGromovStochasticFlow(z, h_x, H, x_bar, P_bar, R);
+        }
+
+        // Update base class state estimate (weights remain equal)
+        Base::x_ = particles_ * weights_;
+        Base::P_ = computeWeightedCovariance();
+
+        // Store innovation info for innovation_/S_ in base
+        Base::innovation_ = z - h_x;
+        Base::S_ = H * P_bar * H.t() + R;
+    }
+
+    // Apply exact Daum-Huang flow (deterministic)
+    void applyExactDaumHuangFlow(const arma::vec& z, const arma::vec& h_x,
+                                 const arma::mat& H, const arma::vec& x_bar,
+                                 const arma::mat& P_bar, const arma::mat& R) {
+        double delta_lambda = 1.0 / static_cast<double>(numFlowSteps_);
+
+        // Precompute innovation
+        arma::vec innovation = z - h_x;
+
+        for (arma::uword step = 0; step < numFlowSteps_; ++step) {
+            double lambda = delta_lambda * (0.5 + static_cast<double>(step));
+
+            // Compute M(lambda) = (lambda * H * P_bar * H^T + R)^{-1}
+            arma::mat M = arma::inv(lambda * H * P_bar * H.t() + R);
+
+            // Compute A(lambda) = -(1/2) * P_bar * H^T * M(lambda) * H
+            arma::mat A = -0.5 * P_bar * H.t() * M * H;
+
+            // Compute b(lambda) = (I + 2*lambda*A(lambda)) * P_bar * H^T * M(lambda) * innovation
+            arma::mat I_plus_2A = arma::eye(Base::kStateDim, Base::kStateDim) + 2.0 * lambda * A;
+            arma::vec b = I_plus_2A * P_bar * H.t() * M * innovation;
+
+            // Euler step: x += [A*(x-x_bar) + b]*delta_lambda
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                arma::vec dx = A * (particles_.col(i) - x_bar) + b;
+                particles_.col(i) += dx * delta_lambda;
+            }
+        }
+    }
+
+    // Apply Gromov stochastic flow (with diffusion)
+    void applyGromovStochasticFlow(const arma::vec& z, const arma::vec& h_x,
+                                   const arma::mat& H, const arma::vec& x_bar,
+                                   const arma::mat& P_bar, const arma::mat& R) {
+        double delta_lambda = 1.0 / static_cast<double>(numFlowSteps_);
+
+        // Precompute innovation
+        arma::vec innovation = z - h_x;
+
+        // Precompute R_inv for efficiency
+        arma::mat R_inv = arma::inv(R);
+
+        for (arma::uword step = 0; step < numFlowSteps_; ++step) {
+            double lambda = delta_lambda * (0.5 + static_cast<double>(step));
+
+            // Compute M(lambda) = (lambda * H * P_bar * H^T + R)^{-1}
+            arma::mat M = arma::inv(lambda * H * P_bar * H.t() + R);
+
+            // Compute A(lambda) = -(1/2) * P_bar * H^T * M(lambda) * H
+            arma::mat A = -0.5 * P_bar * H.t() * M * H;
+
+            // Compute b(lambda) = (I + 2*lambda*A(lambda)) * P_bar * H^T * M(lambda) * innovation
+            arma::mat I_plus_2A = arma::eye(Base::kStateDim, Base::kStateDim) + 2.0 * lambda * A;
+            arma::vec b = I_plus_2A * P_bar * H.t() * M * innovation;
+
+            // Compute P_lambda = (P_bar^{-1} + lambda * H^T * R^{-1} * H)^{-1}
+            arma::mat P_bar_inv = arma::inv(P_bar);
+            arma::mat P_lambda = arma::inv(P_bar_inv + lambda * H.t() * R_inv * H);
+
+            // Compute diffusion covariance Q_flow(lambda) = P_lambda * H^T * R^{-1} * H * P_lambda
+            arma::mat Q_flow = P_lambda * H.t() * R_inv * H * P_lambda;
+
+            // Add Tikhonov regularization (spec:L388)
+            Q_flow += flowEpsilon_ * arma::eye(Base::kStateDim, Base::kStateDim);
+
+            // Cholesky factor for diffusion
+            arma::mat L_diff = arma::chol(Q_flow, "lower");
+
+            // Euler-Maruyama step for each particle
+            for (arma::uword i = 0; i < numParticles_; ++i) {
+                arma::vec dx = A * (particles_.col(i) - x_bar) + b;
+                arma::vec eta = arma::randn(Base::kStateDim);
+                particles_.col(i) += (dx * delta_lambda) + L_diff * eta * std::sqrt(delta_lambda);
+            }
+        }
+    }
+};
+
+}  // namespace stt
+
+#endif  // STT_FILTERS_PARTICLE_FLOW_FILTER_HPP
