@@ -67,8 +67,29 @@ struct AzElRange {
 
     template <typename MotionModel, typename Platform>
     arma::mat Jp(const arma::vec& x, const Platform& platform) const {
-        // Platform Jacobian for MeasNoiseProp (implemented in Stage 5)
-        return arma::zeros(3, 3);  // placeholder
+        // Platform Jacobian: Jp = -H_target_pos w.r.t. platform position (spec:L59)
+        // Since h(x,p) = h(x - p), we have dh/dp = -dh/dx (negative of position Jacobian)
+        arma::mat Jp_mat(3, 3);
+
+        // Row 0: azimuth Jacobian w.r.t. platform position
+        arma::rowvec daz_dp = -meas::azimuthJacobianNED<MotionModel>(x, platform).subvec(
+            state_traits<MotionModel>::positionIndices()[0],
+            state_traits<MotionModel>::positionIndices()[2]);
+        Jp_mat.row(0) = daz_dp;
+
+        // Row 1: elevation Jacobian w.r.t. platform position
+        arma::rowvec del_dp = -meas::elevationJacobianNED<MotionModel>(x, platform).subvec(
+            state_traits<MotionModel>::positionIndices()[0],
+            state_traits<MotionModel>::positionIndices()[2]);
+        Jp_mat.row(1) = del_dp;
+
+        // Row 2: range Jacobian w.r.t. platform position
+        arma::rowvec dr_dp = -meas::rangeJacobian<MotionModel, Frame>(x, platform).subvec(
+            state_traits<MotionModel>::positionIndices()[0],
+            state_traits<MotionModel>::positionIndices()[2]);
+        Jp_mat.row(2) = dr_dp;
+
+        return Jp_mat;
     }
 
     std::vector<bool> isAngularComponent() const {

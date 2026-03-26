@@ -12,8 +12,11 @@
 //   Bar-Shalom, Li & Kirubarajan (2001) (spec:L1054)
 
 #include <stt/filters/filter_base.hpp>
+#include <stt/platform/augmented_state.hpp>
+#include <stt/platform/covariance_platform.hpp>
 #include <stt/utils/angle_wrap.hpp>
 #include <armadillo>
+#include <type_traits>
 
 namespace stt {
 
@@ -24,6 +27,7 @@ struct EKFParams : public MotionModel {
     double refLon = 0.0;
     double refAlt = 0.0;
     bool enableSmoothing = false;
+    arma::mat initialSensorCov = arma::eye(3, 3) * 100.0;  // For AugmentedState (spec:L185)
 };
 
 template <typename MotionModel, typename MeasurementModel,
@@ -37,11 +41,51 @@ class EKF
 public:
     explicit EKF(const EKFParams<MotionModel>& params) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
+        initialSensorCov_ = params.initialSensorCov;
+    }
+
+    // Override setState to handle AugmentedState initialization
+    void setState(const arma::vec& x, const arma::mat& P) {
+        setStateImpl(x, P, is_augmented_state<PlatformPolicy>{});
     }
 
 private:
+    arma::mat initialSensorCov_;
+
+    // Helper: setState for non-AugmentedState (standard behavior)
+    void setStateImpl(const arma::vec& x, const arma::mat& P, std::false_type) {
+        Base::x_ = x;
+        Base::P_ = P;
+        Base::enforceSymmetry(Base::P_);
+        Base::initialized_ = true;
+    }
+
+    // Helper: setState for AugmentedState (builds augmented state)
+    void setStateImpl(const arma::vec& x, const arma::mat& P, std::true_type) {
+        const int augDim = PlatformPolicy::kAugDim;
+        const int targetDim = Base::kStateDim;
+        const int totalDim = targetDim + augDim;
+
+        // Build augmented state: [target_state; sensor_state]
+        Base::x_ = arma::join_vert(x, arma::zeros(augDim));
+
+        // Build augmented covariance
+        Base::P_ = arma::zeros(totalDim, totalDim);
+        Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) = P;
+        Base::P_.submat(targetDim, targetDim, totalDim - 1, totalDim - 1) = initialSensorCov_;
+
+        Base::enforceSymmetry(Base::P_);
+        Base::initialized_ = true;
+    }
+
     template <typename Platform>
-    void predictImpl(double dt, const Platform& /*platform*/) {
+    void predictImpl(double dt, const Platform& platform) {
+        predictImpl_AugmentedState(dt, platform, is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Standard predict (non-AugmentedState)
+    template <typename Platform>
+    void predictImpl_AugmentedState(double dt, const Platform& /*platform*/, std::false_type) {
         // For AngleSpaceState models, the platform is needed in the predict step
         // (spec:L96). The motion model's f() and F() must receive the platform.
         // For Cartesian-state models, the platform is ignored by f()/F().
@@ -55,8 +99,52 @@ private:
         Base::enforceSymmetry(Base::P_);
     }
 
+    // Augmented predict (propagates sensor state as identity transition)
+    template <typename Platform>
+    void predictImpl_AugmentedState(double dt, const Platform& /*platform*/, std::true_type) {
+        const int augDim = PlatformPolicy::kAugDim;
+        const int targetDim = Base::kStateDim;
+
+        // Extract target-only state and covariance
+        arma::vec x_target = Base::x_.subvec(0, targetDim - 1);
+        arma::mat P_target = Base::P_.submat(0, 0, targetDim - 1, targetDim - 1);
+        arma::mat P_cross = Base::P_.submat(0, targetDim, targetDim - 1, targetDim + augDim - 1);
+        arma::mat P_sensor = Base::P_.submat(targetDim, targetDim, targetDim + augDim - 1, targetDim + augDim - 1);
+
+        // Propagate target state and covariance
+        arma::mat Fmat = Base::motionModel_.F(x_target, dt);
+        arma::mat Qmat = Base::motionModel_.Q(dt);
+        arma::vec x_target_pred = Base::motionModel_.f(x_target, dt);
+        arma::mat P_target_pred = Fmat * P_target * Fmat.t() + Qmat;
+
+        // Propagate cross-covariance: P_cross_pred = F * P_cross (sensor is constant)
+        arma::mat P_cross_pred = Fmat * P_cross;
+
+        // Sensor state remains constant (identity transition)
+        arma::vec x_sensor = Base::x_.subvec(targetDim, targetDim + augDim - 1);
+
+        // Rebuild augmented state and covariance
+        Base::x_ = arma::join_vert(x_target_pred, x_sensor);
+        Base::P_.submat(0, 0, targetDim - 1, targetDim - 1) = P_target_pred;
+        Base::P_.submat(0, targetDim, targetDim - 1, targetDim + augDim - 1) = P_cross_pred;
+        Base::P_.submat(targetDim, 0, targetDim + augDim - 1, targetDim - 1) = P_cross_pred.t();
+        Base::P_.submat(targetDim, targetDim, targetDim + augDim - 1, targetDim + augDim - 1) = P_sensor;
+
+        Base::enforceSymmetry(Base::P_);
+    }
+
     template <typename Platform>
     void updateImpl(const arma::vec& z, const arma::mat& R, const Platform& platform) {
+        updateImpl_AugmentedState(z, R, platform, is_augmented_state<PlatformPolicy>{});
+    }
+
+    // Standard update for non-AugmentedState, handles MeasNoiseProp
+    template <typename Platform>
+    void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
+                                   const Platform& platform, std::false_type) {
+        // Compute R_effective: R + Jp * Cp * Jp^T for MeasNoiseProp (spec:L59)
+        arma::mat R_effective = computeREffective(z, R, platform);
+
         // Pass MotionModel as template arg to measurement model (spec:L636-638)
         arma::mat H = Base::measModel_.template H<MotionModel>(Base::x_, platform);
         arma::vec z_pred = Base::measModel_.template h<MotionModel>(Base::x_, platform);
@@ -72,8 +160,8 @@ private:
             }
         }
 
-        // Innovation covariance
-        Base::S_ = H * Base::P_ * H.t() + R;
+        // Innovation covariance with R_effective
+        Base::S_ = H * Base::P_ * H.t() + R_effective;
 
         // Kalman gain
         arma::mat K = arma::solve(Base::S_, H * Base::P_).t();
@@ -85,8 +173,100 @@ private:
         const arma::uword n = Base::x_.n_rows;
         arma::mat I = arma::eye(n, n);
         arma::mat IKH = I - K * H;
-        Base::P_ = IKH * Base::P_ * IKH.t() + K * R * K.t();
+        Base::P_ = IKH * Base::P_ * IKH.t() + K * R_effective * K.t();
         Base::enforceSymmetry(Base::P_);
+    }
+
+    // Augmented update: uses full H matrix including sensor columns
+    template <typename Platform>
+    void updateImpl_AugmentedState(const arma::vec& z, const arma::mat& R,
+                                   const Platform& platform, std::true_type) {
+        const int augDim = PlatformPolicy::kAugDim;
+        const int targetDim = Base::kStateDim;
+
+        // Extract target-only state for measurement function
+        arma::vec x_target = Base::x_.subvec(0, targetDim - 1);
+
+        // Compute H matrix (target-only, since measurement depends only on target)
+        arma::mat H_target = Base::measModel_.template H<MotionModel>(x_target, platform);
+        arma::vec z_pred = Base::measModel_.template h<MotionModel>(x_target, platform);
+
+        // Build augmented H matrix [H_target | 0] (sensor columns are zero)
+        arma::mat H = arma::join_horiz(H_target, arma::zeros(H_target.n_rows, augDim));
+
+        // Compute R_effective for MeasNoiseProp
+        arma::mat R_effective = computeREffectiveAugmented(z, R, platform, x_target);
+
+        // Innovation with angle wrapping
+        Base::innovation_ = z - z_pred;
+        auto isAngle = Base::measModel_.isAngularComponent();
+        for (size_t i = 0; i < isAngle.size(); ++i) {
+            if (isAngle[i]) {
+                Base::innovation_(static_cast<arma::uword>(i)) =
+                    AngleWrap<double>(z(static_cast<arma::uword>(i))) -
+                    AngleWrap<double>(z_pred(static_cast<arma::uword>(i)));
+            }
+        }
+
+        // Innovation covariance with augmented H
+        Base::S_ = H * Base::P_ * H.t() + R_effective;
+
+        // Kalman gain
+        arma::mat K = arma::solve(Base::S_, H * Base::P_).t();
+
+        // State update
+        Base::x_ = Base::x_ + K * Base::innovation_;
+
+        // Joseph form covariance update
+        const arma::uword n = Base::x_.n_rows;
+        arma::mat I = arma::eye(n, n);
+        arma::mat IKH = I - K * H;
+        Base::P_ = IKH * Base::P_ * IKH.t() + K * R_effective * K.t();
+        Base::enforceSymmetry(Base::P_);
+    }
+
+    // Helper: compute R_effective = R + Jp * Cp * Jp^T for MeasNoiseProp (spec:L59)
+    template <typename Platform>
+    arma::mat computeREffective(const arma::vec& /*z*/, const arma::mat& R, const Platform& /*platform*/) {
+        // For non-CovariancePlatform, return R unchanged
+        return R;
+    }
+
+    // Specialization for CovariancePlatform<MeasNoiseProp>
+    arma::mat computeREffective(const arma::vec& /*z*/, const arma::mat& R,
+                                const CovariancePlatform<MeasNoiseProp>& platform) {
+        arma::mat Jp = Base::measModel_.template Jp<MotionModel>(Base::x_, platform);
+        return R + Jp * platform.covariance * Jp.t();
+    }
+
+    // Helper: compute R_effective for AugmentedState case
+    template <typename Platform>
+    arma::mat computeREffectiveAugmented(const arma::vec& /*z*/, const arma::mat& R,
+                                          const Platform& /*platform*/, const arma::vec& /*x_target*/) {
+        // For non-CovariancePlatform, return R unchanged
+        return R;
+    }
+
+    // Specialization for CovariancePlatform<MeasNoiseProp> with AugmentedState
+    template <int N>
+    arma::mat computeREffectiveAugmented(const arma::vec& /*z*/, const arma::mat& R,
+                                          const CovariancePlatform<MeasNoiseProp>& platform,
+                                          const arma::vec& x_target) {
+        arma::mat Jp = Base::measModel_.template Jp<MotionModel>(x_target, platform);
+        return R + Jp * platform.covariance * Jp.t();
+    }
+
+    // Specialization for CovariancePlatform<AugmentedState<N>>
+    template <int N>
+    arma::mat computeREffectiveAugmented(const arma::vec& /*z*/, const arma::mat& R,
+                                          const CovariancePlatform<AugmentedState<N>>& platform,
+                                          const arma::vec& x_target) {
+        // For AugmentedState platform, include platform Jacobian if 3x3 covariance
+        if (platform.covariance.n_rows == 3 && platform.covariance.n_cols == 3) {
+            arma::mat Jp = Base::measModel_.template Jp<MotionModel>(x_target, platform);
+            return R + Jp * platform.covariance * Jp.t();
+        }
+        return R;
     }
 };
 
