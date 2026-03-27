@@ -535,6 +535,158 @@ test_benchmark/fast:
 	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_benchmark.dir/build.make tests/CMakeFiles/test_benchmark.dir/build
 .PHONY : test_benchmark/fast
 
+# Convenience name for target.
+tests/CMakeFiles/test_e2e_linear.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_e2e_linear.dir/rule
+.PHONY : tests/CMakeFiles/test_e2e_linear.dir/rule
+
+# Convenience name for target.
+test_e2e_linear: tests/CMakeFiles/test_e2e_linear.dir/rule
+.PHONY : test_e2e_linear
+
+# fast build rule for target.
+test_e2e_linear/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_linear.dir/build.make tests/CMakeFiles/test_e2e_linear.dir/build
+.PHONY : test_e2e_linear/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_e2e_maneuvering.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_e2e_maneuvering.dir/rule
+.PHONY : tests/CMakeFiles/test_e2e_maneuvering.dir/rule
+
+# Convenience name for target.
+test_e2e_maneuvering: tests/CMakeFiles/test_e2e_maneuvering.dir/rule
+.PHONY : test_e2e_maneuvering
+
+# fast build rule for target.
+test_e2e_maneuvering/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_maneuvering.dir/build.make tests/CMakeFiles/test_e2e_maneuvering.dir/build
+.PHONY : test_e2e_maneuvering/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/rule
+.PHONY : tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/rule
+
+# Convenience name for target.
+test_e2e_sensor_uncertainty: tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/rule
+.PHONY : test_e2e_sensor_uncertainty
+
+# fast build rule for target.
+test_e2e_sensor_uncertainty/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/build.make tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/build
+.PHONY : test_e2e_sensor_uncertainty/fast
+
+# Convenience name for target.
+tests/CMakeFiles/test_e2e_all_frames.dir/rule:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f CMakeFiles/Makefile2 tests/CMakeFiles/test_e2e_all_frames.dir/rule
+.PHONY : tests/CMakeFiles/test_e2e_all_frames.dir/rule
+
+# Convenience name for target.
+test_e2e_all_frames: tests/CMakeFiles/test_e2e_all_frames.dir/rule
+.PHONY : test_e2e_all_frames
+
+# fast build rule for target.
+test_e2e_all_frames/fast:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_all_frames.dir/build.make tests/CMakeFiles/test_e2e_all_frames.dir/build
+.PHONY : test_e2e_all_frames/fast
+
+e2e/test_e2e_all_frames.o: e2e/test_e2e_all_frames.cpp.o
+.PHONY : e2e/test_e2e_all_frames.o
+
+# target to build an object file
+e2e/test_e2e_all_frames.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_all_frames.dir/build.make tests/CMakeFiles/test_e2e_all_frames.dir/e2e/test_e2e_all_frames.cpp.o
+.PHONY : e2e/test_e2e_all_frames.cpp.o
+
+e2e/test_e2e_all_frames.i: e2e/test_e2e_all_frames.cpp.i
+.PHONY : e2e/test_e2e_all_frames.i
+
+# target to preprocess a source file
+e2e/test_e2e_all_frames.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_all_frames.dir/build.make tests/CMakeFiles/test_e2e_all_frames.dir/e2e/test_e2e_all_frames.cpp.i
+.PHONY : e2e/test_e2e_all_frames.cpp.i
+
+e2e/test_e2e_all_frames.s: e2e/test_e2e_all_frames.cpp.s
+.PHONY : e2e/test_e2e_all_frames.s
+
+# target to generate assembly for a file
+e2e/test_e2e_all_frames.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_all_frames.dir/build.make tests/CMakeFiles/test_e2e_all_frames.dir/e2e/test_e2e_all_frames.cpp.s
+.PHONY : e2e/test_e2e_all_frames.cpp.s
+
+e2e/test_e2e_linear.o: e2e/test_e2e_linear.cpp.o
+.PHONY : e2e/test_e2e_linear.o
+
+# target to build an object file
+e2e/test_e2e_linear.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_linear.dir/build.make tests/CMakeFiles/test_e2e_linear.dir/e2e/test_e2e_linear.cpp.o
+.PHONY : e2e/test_e2e_linear.cpp.o
+
+e2e/test_e2e_linear.i: e2e/test_e2e_linear.cpp.i
+.PHONY : e2e/test_e2e_linear.i
+
+# target to preprocess a source file
+e2e/test_e2e_linear.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_linear.dir/build.make tests/CMakeFiles/test_e2e_linear.dir/e2e/test_e2e_linear.cpp.i
+.PHONY : e2e/test_e2e_linear.cpp.i
+
+e2e/test_e2e_linear.s: e2e/test_e2e_linear.cpp.s
+.PHONY : e2e/test_e2e_linear.s
+
+# target to generate assembly for a file
+e2e/test_e2e_linear.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_linear.dir/build.make tests/CMakeFiles/test_e2e_linear.dir/e2e/test_e2e_linear.cpp.s
+.PHONY : e2e/test_e2e_linear.cpp.s
+
+e2e/test_e2e_maneuvering.o: e2e/test_e2e_maneuvering.cpp.o
+.PHONY : e2e/test_e2e_maneuvering.o
+
+# target to build an object file
+e2e/test_e2e_maneuvering.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_maneuvering.dir/build.make tests/CMakeFiles/test_e2e_maneuvering.dir/e2e/test_e2e_maneuvering.cpp.o
+.PHONY : e2e/test_e2e_maneuvering.cpp.o
+
+e2e/test_e2e_maneuvering.i: e2e/test_e2e_maneuvering.cpp.i
+.PHONY : e2e/test_e2e_maneuvering.i
+
+# target to preprocess a source file
+e2e/test_e2e_maneuvering.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_maneuvering.dir/build.make tests/CMakeFiles/test_e2e_maneuvering.dir/e2e/test_e2e_maneuvering.cpp.i
+.PHONY : e2e/test_e2e_maneuvering.cpp.i
+
+e2e/test_e2e_maneuvering.s: e2e/test_e2e_maneuvering.cpp.s
+.PHONY : e2e/test_e2e_maneuvering.s
+
+# target to generate assembly for a file
+e2e/test_e2e_maneuvering.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_maneuvering.dir/build.make tests/CMakeFiles/test_e2e_maneuvering.dir/e2e/test_e2e_maneuvering.cpp.s
+.PHONY : e2e/test_e2e_maneuvering.cpp.s
+
+e2e/test_e2e_sensor_uncertainty.o: e2e/test_e2e_sensor_uncertainty.cpp.o
+.PHONY : e2e/test_e2e_sensor_uncertainty.o
+
+# target to build an object file
+e2e/test_e2e_sensor_uncertainty.cpp.o:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/build.make tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/e2e/test_e2e_sensor_uncertainty.cpp.o
+.PHONY : e2e/test_e2e_sensor_uncertainty.cpp.o
+
+e2e/test_e2e_sensor_uncertainty.i: e2e/test_e2e_sensor_uncertainty.cpp.i
+.PHONY : e2e/test_e2e_sensor_uncertainty.i
+
+# target to preprocess a source file
+e2e/test_e2e_sensor_uncertainty.cpp.i:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/build.make tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/e2e/test_e2e_sensor_uncertainty.cpp.i
+.PHONY : e2e/test_e2e_sensor_uncertainty.cpp.i
+
+e2e/test_e2e_sensor_uncertainty.s: e2e/test_e2e_sensor_uncertainty.cpp.s
+.PHONY : e2e/test_e2e_sensor_uncertainty.s
+
+# target to generate assembly for a file
+e2e/test_e2e_sensor_uncertainty.cpp.s:
+	cd /home/parker/repos/singleTargetTrackers/build && $(MAKE) $(MAKESILENT) -f tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/build.make tests/CMakeFiles/test_e2e_sensor_uncertainty.dir/e2e/test_e2e_sensor_uncertainty.cpp.s
+.PHONY : e2e/test_e2e_sensor_uncertainty.cpp.s
+
 integration/test_ekf_cv_azelr_ned.o: integration/test_ekf_cv_azelr_ned.cpp.o
 .PHONY : integration/test_ekf_cv_azelr_ned.o
 
@@ -1177,6 +1329,10 @@ help:
 	@echo "... test_bernoulli_pf"
 	@echo "... test_ckf"
 	@echo "... test_covariance_intersection"
+	@echo "... test_e2e_all_frames"
+	@echo "... test_e2e_linear"
+	@echo "... test_e2e_maneuvering"
+	@echo "... test_e2e_sensor_uncertainty"
 	@echo "... test_ekf"
 	@echo "... test_ekf_cv_azelr_ned"
 	@echo "... test_iekf"
@@ -1198,6 +1354,18 @@ help:
 	@echo "... test_transforms"
 	@echo "... test_ukf"
 	@echo "... test_ukf_imm_azel_ecef"
+	@echo "... e2e/test_e2e_all_frames.o"
+	@echo "... e2e/test_e2e_all_frames.i"
+	@echo "... e2e/test_e2e_all_frames.s"
+	@echo "... e2e/test_e2e_linear.o"
+	@echo "... e2e/test_e2e_linear.i"
+	@echo "... e2e/test_e2e_linear.s"
+	@echo "... e2e/test_e2e_maneuvering.o"
+	@echo "... e2e/test_e2e_maneuvering.i"
+	@echo "... e2e/test_e2e_maneuvering.s"
+	@echo "... e2e/test_e2e_sensor_uncertainty.o"
+	@echo "... e2e/test_e2e_sensor_uncertainty.i"
+	@echo "... e2e/test_e2e_sensor_uncertainty.s"
 	@echo "... integration/test_ekf_cv_azelr_ned.o"
 	@echo "... integration/test_ekf_cv_azelr_ned.i"
 	@echo "... integration/test_ekf_cv_azelr_ned.s"

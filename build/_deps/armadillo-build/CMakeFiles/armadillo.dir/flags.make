@@ -6,5 +6,5 @@ CXX_DEFINES = -Darmadillo_EXPORTS
 
 CXX_INCLUDES = -I/home/parker/repos/singleTargetTrackers/build/_deps/armadillo-build/tmp/include
 
-CXX_FLAGS =  -O2 -g -std=c++14 -fPIC -fsanitize=address,undefined -fno-omit-frame-pointer -g3
+CXX_FLAGS =  -O2 -O3 -DNDEBUG -std=c++14 -fPIC -fsanitize=address,undefined -fno-omit-frame-pointer -g3
 

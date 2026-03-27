@@ -54,8 +54,9 @@ public:
             arma::mat P_kk = pt_k.P_filtered;
             arma::mat P_k1_pred = pt_k1.P_predicted;
 
-            // Compute G_k from cross-covariance
-            arma::mat G_k = P_cross * arma::inv(P_k1_pred);
+            // Compute G_k from cross-covariance using solve for numerical stability
+            // Use solve for numerical stability: A * B^{-1} = solve(B', A')'
+            arma::mat G_k = arma::solve(P_k1_pred.t(), P_cross.t()).t();
 
             // Compute backward innovation with angle wrapping
             arma::vec innovation = smoothed_k1.x_filtered - pt_k1.x_predicted;
@@ -79,14 +80,12 @@ public:
 
 private:
     void applyAngleWrappingToInnovation(arma::vec& innov, const arma::vec& x_pred, const arma::vec& x_smooth) const {
-        if (innov.n_elem == 7 && innov.n_elem > 4) {
+        if (innov.n_elem == 7) {
             // CTRV: wrap heading (index 4)
             innov(4) = AngleWrap<double>(x_smooth(4)) - AngleWrap<double>(x_pred(4));
         } else if (innov.n_elem >= 3) {
-            // AngleSpaceState: wrap azimuth (index 2)
-            if (innov.n_elem > 2) {
-                innov(2) = AngleWrap<double>(x_smooth(2)) - AngleWrap<double>(x_pred(2));
-            }
+            // AngleSpaceState: wrap azimuth (index 0)
+            innov(0) = AngleWrap<double>(x_smooth(0)) - AngleWrap<double>(x_pred(0));
         }
     }
 
@@ -95,12 +94,12 @@ private:
             // CTRV: wrap heading (index 4)
             x_smooth(4) = AngleWrap<double>(x_smooth(4));
         } else if (x_smooth.n_elem >= 3) {
-            // AngleSpaceState: wrap azimuth (index 2)
-            x_smooth(2) = AngleWrap<double>(x_smooth(2));
-            // Elevation (index 3, if present) clamped
-            if (x_smooth.n_elem > 3) {
+            // AngleSpaceState: wrap azimuth (index 0)
+            x_smooth(0) = AngleWrap<double>(x_smooth(0));
+            // Elevation (index 1, if present) clamped
+            if (x_smooth.n_elem > 1) {
                 constexpr double PI_HALF = 3.141592653589793 / 2.0;
-                x_smooth(3) = std::max(-PI_HALF, std::min(PI_HALF, x_smooth(3)));
+                x_smooth(1) = std::max(-PI_HALF, std::min(PI_HALF, x_smooth(1)));
             }
         }
     }

@@ -51,7 +51,8 @@ public:
             arma::mat P_k1_pred = pt_k1.P_predicted;
 
             // Compute G_k = P_{k|k} * F_k^T * inv(P_{k+1|k})
-            arma::mat G_k = P_kk * F_k.t() * arma::inv(P_k1_pred);
+            // Use solve for numerical stability: A * B^{-1} = solve(B', A')'
+            arma::mat G_k = arma::solve(P_k1_pred, F_k * P_kk).t();
 
             // Compute backward innovations
             arma::vec innovation = smoothed_k1.x_filtered - pt_k1.x_predicted;

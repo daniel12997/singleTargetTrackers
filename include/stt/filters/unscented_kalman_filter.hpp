@@ -44,7 +44,8 @@ class UKF
 
 public:
     explicit UKF(const UKFParams<MotionModel>& params)
-        : alpha_(params.alpha), beta_(params.beta), kappa_(params.kappa) {
+        : alpha_(params.alpha), beta_(params.beta), kappa_(params.kappa),
+          enableSmoothing_(params.enableSmoothing) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
     }
 
@@ -107,6 +108,7 @@ public:
 
 private:
     double alpha_, beta_, kappa_;
+    bool enableSmoothing_ = false;
 
     struct SigmaPoints {
         arma::mat points;     // n × (2n+1) — each column is a sigma point
@@ -206,6 +208,10 @@ private:
     // Non-AngleSpace (Cartesian) predict: standard UKF unscented transform
     template <typename Platform>
     void predictImpl_AngleSpace(double dt, const Platform& /*platform*/, std::false_type) {
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
+
         // Cache pre-predict state for state-dependent Q (frozen-coefficient, spec:L552)
         Base::motionModel_.cacheState(Base::x_);
 
@@ -231,6 +237,26 @@ private:
         // Add process noise (Q evaluated at pre-predict state)
         Base::P_ += Base::motionModel_.Q(dt);
         Base::enforceSymmetry(Base::P_);
+
+        // Store track point for smoothing with cross-covariance
+        if (enableSmoothing_) {
+            // Compute cross-covariance between pre-predict state and predicted sigma points
+            arma::mat P_cross = arma::zeros(n, n);
+            for (arma::uword i = 0; i <= 2 * n; ++i) {
+                arma::vec dx = sp.points.col(i) - x_filtered_prev;
+                arma::vec dxi = Xi.col(i) - Base::x_;
+                P_cross += sp.wc(i) * dx * dxi.t();
+            }
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.P_cross = P_cross;
+            pt.hasCrossCovariance = true;
+            this->history_.push_back(pt);
+        }
     }
 
     template <typename Platform>
@@ -337,9 +363,17 @@ private:
         Base::S_ = S;
 
         // State and covariance update (spec:L805)
+        arma::vec x_updated = Base::x_;
+        arma::mat P_updated = Base::P_;
         Base::x_ += K * Base::innovation_;
         Base::P_ -= K * S * K.t();
         Base::enforceSymmetry(Base::P_);
+
+        // Update last stored track point with filtered estimate
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = Base::x_;
+            this->history_.points.back().P_filtered = Base::P_;
+        }
     }
 };
 

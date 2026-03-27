@@ -1,3 +1,9 @@
+/home/parker/repos/singleTargetTrackers/build/CMakeFiles/ekf_cv_azelr_ned.dir
+/home/parker/repos/singleTargetTrackers/build/CMakeFiles/ukf_ca_azel_ecef.dir
+/home/parker/repos/singleTargetTrackers/build/CMakeFiles/pf_ctrv_range_fsd.dir
+/home/parker/repos/singleTargetTrackers/build/CMakeFiles/imm_ekf_azel_range_rate_enu.dir
+/home/parker/repos/singleTargetTrackers/build/CMakeFiles/sensor_covariance_augmented.dir
+/home/parker/repos/singleTargetTrackers/build/CMakeFiles/sensor_covariance_meas_noise.dir
 /home/parker/repos/singleTargetTrackers/build/CMakeFiles/test.dir
 /home/parker/repos/singleTargetTrackers/build/CMakeFiles/edit_cache.dir
 /home/parker/repos/singleTargetTrackers/build/CMakeFiles/rebuild_cache.dir
@@ -39,6 +45,10 @@
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_smoother_rts.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_covariance_intersection.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_benchmark.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_e2e_linear.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_e2e_maneuvering.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_e2e_sensor_uncertainty.dir
+/home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_e2e_all_frames.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/edit_cache.dir
 /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/rebuild_cache.dir

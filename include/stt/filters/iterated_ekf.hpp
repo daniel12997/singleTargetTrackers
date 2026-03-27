@@ -44,20 +44,39 @@ class IEKF
 public:
     explicit IEKF(const IEKFParams<MotionModel>& params)
         : maxIterations_(params.maxIterations)
-        , convergenceTol_(params.convergenceTol) {
+        , convergenceTol_(params.convergenceTol)
+        , enableSmoothing_(params.enableSmoothing) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
     }
 
 private:
     int maxIterations_;
     double convergenceTol_;
+    bool enableSmoothing_ = false;
 
     void predictImpl(double dt) {
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
+
         arma::mat Fmat = Base::motionModel_.F(Base::x_, dt);
         arma::mat Qmat = Base::motionModel_.Q(dt);
         Base::x_ = Base::motionModel_.f(Base::x_, dt);
         Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
         Base::enforceSymmetry(Base::P_);
+
+        // Store track point for smoothing
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.F = Fmat;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     template <typename Platform>
@@ -118,6 +137,12 @@ private:
         arma::mat IKH = I - K_i * H_i;
         Base::P_ = IKH * P_pred * IKH.t() + K_i * R * K_i.t();
         Base::enforceSymmetry(Base::P_);
+
+        // Update last stored track point with filtered estimate
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = Base::x_;
+            this->history_.points.back().P_filtered = Base::P_;
+        }
     }
 };
 

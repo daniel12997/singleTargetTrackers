@@ -221,11 +221,14 @@ private:
             double s = x(k) / L(k, k);
             L(k, k) = r;
             if (k + 1 < n) {
+                // Save old L column tail before overwriting — both updates need
+                // the old values, so we must not let the L assignment clobber
+                // the values that the x update still needs.
+                arma::vec l_tail = L.col(k).subvec(k + 1, n - 1);
                 L.col(k).subvec(k + 1, n - 1) =
-                    (L.col(k).subvec(k + 1, n - 1) + sign * s * x.subvec(k + 1, n - 1)) / c;
+                    (l_tail + sign * s * x.subvec(k + 1, n - 1)) / c;
                 x.subvec(k + 1, n - 1) =
-                    c * x.subvec(k + 1, n - 1) -
-                    s * L.col(k).subvec(k + 1, n - 1);
+                    c * x.subvec(k + 1, n - 1) - s * l_tail;
             }
         }
         return true;
