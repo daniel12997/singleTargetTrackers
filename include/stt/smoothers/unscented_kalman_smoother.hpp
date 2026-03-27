@@ -86,7 +86,7 @@ private:
     void applyAngleWrappingToInnovation(arma::vec& innov, const arma::vec& x_pred, const arma::vec& x_smooth) const {
         if (innov.n_elem == 7) {
             // CTRV: wrap heading difference (index 4) to [-pi, pi]
-            innov(4) = AngleWrap<double>(x_smooth(4) - x_pred(4));
+            innov(4) = AngleWrap<double>(x_smooth(4)) - AngleWrap<double>(x_pred(4));
         }
         // Note: AngleSpaceState wrapping removed — cannot reliably detect from dimension alone.
         // AngleSpaceState smoothing uses UnscentedKalmanSmoother which handles
@@ -96,7 +96,7 @@ private:
     void applyAngleWrappingToState(arma::vec& x_smooth) const {
         if (x_smooth.n_elem == 7) {
             // CTRV: wrap heading (index 4)
-            x_smooth(4) = AngleWrap<double>(x_smooth(4));
+            x_smooth(4) = AngleWrap<double>(x_smooth(4)) - AngleWrap<double>(0.0);
         }
     }
 };
