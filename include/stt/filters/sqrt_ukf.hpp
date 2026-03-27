@@ -320,7 +320,7 @@ private:
             // and propagated sigma points (Xi, after motion model application)
             arma::mat P_cross = arma::zeros(n, n);
             for (arma::uword i = 0; i <= 2 * n; ++i) {
-                P_cross += w.wc(i) * (Xi_prior.col(i) - Base::x_) * (Xi.col(i) - x_pred).t();
+                P_cross += w.wc(i) * (Xi_prior.col(i) - x_filtered_prev) * (Xi.col(i) - x_pred).t();
             }
 
             TrackPoint pt;
