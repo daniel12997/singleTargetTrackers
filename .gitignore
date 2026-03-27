@@ -14,5 +14,9 @@ cmake-build-*/
 .DS_Store
 Thumbs.db
 
+# Secrets / env
+*.env
+.env*
+
 # Claude Code worktrees
 .claude/worktrees/
