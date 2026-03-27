@@ -18,6 +18,7 @@
 #include <cmath>
 #include <iomanip>
 #include <sstream>
+#include <fstream>
 
 namespace stt {
 
@@ -59,6 +60,14 @@ struct BenchmarkResults {
     double anees_lower_bound = 0.0;
     double anees_upper_bound = 0.0;
 
+    // Maneuvering-specific metrics
+    double rmse_pos_steady = 0.0;           // steady-state RMSE (non-maneuvering phases)
+    double rmse_pos_maneuver = 0.0;         // maneuver RMSE
+    double peak_error_maneuver = 0.0;       // peak error during maneuver transient
+    double maneuver_recovery_time = 0.0;    // time to return to steady-state
+    double anees_steady = 0.0;              // steady-state ANEES
+    double anees_maneuver = 0.0;            // maneuver ANEES
+
     size_t num_trials = 0;
     size_t num_steps = 0;
 
@@ -97,6 +106,12 @@ struct BenchmarkResults {
             oss << mean_pcrlb_vel[k] << " |\n";
         }
         return oss.str();
+    }
+
+    // Write results to Markdown file
+    void writeMarkdown(const std::string& filename) const {
+        std::ofstream ofs(filename);
+        ofs << toMarkdown();
     }
 
     // Write results to CSV
@@ -190,14 +205,15 @@ inline void computeANEES(const std::vector<double>& nees_values,
 
     // Chi-squared bounds (95% confidence)
     // For N samples of chi-squared(d), the mean is approximately chi-squared(d)
-    // Lower/upper bounds are approximately:
-    // E[mean] ± 1.96 * sqrt(Var[mean])
+    // Lower/upper bounds are centered at expected value d:
+    // d ± 1.96 * sqrt(Var[mean])
     // where Var[chi-squared(d)] = 2*d
     double num_samples = static_cast<double>(nees_values.size());
     double variance = 2.0 * state_dim / num_samples;
     double std_dev = std::sqrt(variance);
-    lower_bound = anees_out - 1.96 * std_dev;
-    upper_bound = anees_out + 1.96 * std_dev;
+    double d = static_cast<double>(state_dim);
+    lower_bound = d - 1.96 * std_dev;
+    upper_bound = d + 1.96 * std_dev;
 
     // Bounds should be positive
     if (lower_bound < 0.0) lower_bound = 0.0;

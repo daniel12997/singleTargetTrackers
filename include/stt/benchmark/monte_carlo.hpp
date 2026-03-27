@@ -118,19 +118,18 @@ public:
         const MonteCarloConfig& cfg,
         std::mt19937& rng) override {
         MeasurementSequence meas;
-        std::normal_distribution<double> dist(0.0, 1.0);
+        size_t m = cfg.measNoiseCov.n_rows;
+        (void)rng;  // randn() uses internal RNG, not the explicit rng parameter
 
         for (size_t k = 0; k < truth.target_states.size(); ++k) {
             meas.timestamps.push_back(truth.timestamps[k]);
 
             // Generate noisy measurement from true state
             // Measurement function h() is applied by the tracker's measurement model
-            // Here we just add Gaussian noise to the true measurement
-            arma::vec z = truth.target_states[k].subvec(0, cfg.measNoiseCov.n_rows - 1);
-            for (size_t i = 0; i < cfg.measNoiseCov.n_rows; ++i) {
-                double sigma = std::sqrt(cfg.measNoiseCov(i, i));
-                z(i) += dist(rng) * sigma;
-            }
+            // Here we add correlated Gaussian noise from the measurement covariance
+            arma::vec z = truth.target_states[k].subvec(0, m - 1);
+            arma::vec noise = arma::chol(cfg.measNoiseCov, "lower") * arma::randn(m);
+            z += noise;
             meas.measurements.push_back(z);
         }
 
@@ -173,16 +172,15 @@ public:
         const MonteCarloConfig& cfg,
         std::mt19937& rng) override {
         MeasurementSequence meas;
-        std::normal_distribution<double> dist(0.0, 1.0);
+        size_t m = cfg.measNoiseCov.n_rows;
+        (void)rng;  // randn() uses internal RNG, not the explicit rng parameter
 
         for (size_t k = 0; k < truth.target_states.size(); ++k) {
             meas.timestamps.push_back(truth.timestamps[k]);
 
-            arma::vec z = truth.target_states[k].subvec(0, cfg.measNoiseCov.n_rows - 1);
-            for (size_t i = 0; i < cfg.measNoiseCov.n_rows; ++i) {
-                double sigma = std::sqrt(cfg.measNoiseCov(i, i));
-                z(i) += dist(rng) * sigma;
-            }
+            arma::vec z = truth.target_states[k].subvec(0, m - 1);
+            arma::vec noise = arma::chol(cfg.measNoiseCov, "lower") * arma::randn(m);
+            z += noise;
             meas.measurements.push_back(z);
         }
 
@@ -226,16 +224,15 @@ public:
         const MonteCarloConfig& cfg,
         std::mt19937& rng) override {
         MeasurementSequence meas;
-        std::normal_distribution<double> dist(0.0, 1.0);
+        size_t m = cfg.measNoiseCov.n_rows;
+        (void)rng;  // randn() uses internal RNG, not the explicit rng parameter
 
         for (size_t k = 0; k < truth.target_states.size(); ++k) {
             meas.timestamps.push_back(truth.timestamps[k]);
 
-            arma::vec z = truth.target_states[k].subvec(0, cfg.measNoiseCov.n_rows - 1);
-            for (size_t i = 0; i < cfg.measNoiseCov.n_rows; ++i) {
-                double sigma = std::sqrt(cfg.measNoiseCov(i, i));
-                z(i) += dist(rng) * sigma;
-            }
+            arma::vec z = truth.target_states[k].subvec(0, m - 1);
+            arma::vec noise = arma::chol(cfg.measNoiseCov, "lower") * arma::randn(m);
+            z += noise;
             meas.measurements.push_back(z);
         }
 
@@ -276,21 +273,20 @@ public:
         const MonteCarloConfig& cfg,
         std::mt19937& rng) override {
         MeasurementSequence meas;
-        std::normal_distribution<double> dist(0.0, 1.0);
+        size_t m = cfg.measNoiseCov.n_rows;
+        (void)rng;  // randn() uses internal RNG, not the explicit rng parameter
 
         for (size_t k = 0; k < truth.target_states.size(); ++k) {
             meas.timestamps.push_back(truth.timestamps[k]);
 
             // Measurement relative to platform position
-            arma::vec z = truth.target_states[k].subvec(0, cfg.measNoiseCov.n_rows - 1);
+            arma::vec z = truth.target_states[k].subvec(0, m - 1);
             if (k < truth.platform_states.size() && z.n_elem >= 3) {
                 z.subvec(0, 2) -= truth.platform_states[k];
             }
 
-            for (size_t i = 0; i < cfg.measNoiseCov.n_rows; ++i) {
-                double sigma = std::sqrt(cfg.measNoiseCov(i, i));
-                z(i) += dist(rng) * sigma;
-            }
+            arma::vec noise = arma::chol(cfg.measNoiseCov, "lower") * arma::randn(m);
+            z += noise;
             meas.measurements.push_back(z);
         }
 
@@ -328,20 +324,19 @@ public:
         const MonteCarloConfig& cfg,
         std::mt19937& rng) override {
         MeasurementSequence meas;
-        std::normal_distribution<double> dist(0.0, 1.0);
+        size_t m = cfg.measNoiseCov.n_rows;
+        (void)rng;  // randn() uses internal RNG, not the explicit rng parameter
 
         for (size_t k = 0; k < truth.target_states.size(); ++k) {
             meas.timestamps.push_back(truth.timestamps[k]);
 
-            arma::vec z = truth.target_states[k].subvec(0, cfg.measNoiseCov.n_rows - 1);
+            arma::vec z = truth.target_states[k].subvec(0, m - 1);
             if (k < truth.platform_states.size() && z.n_elem >= 3) {
                 z.subvec(0, 2) -= truth.platform_states[k];
             }
 
-            for (size_t i = 0; i < cfg.measNoiseCov.n_rows; ++i) {
-                double sigma = std::sqrt(cfg.measNoiseCov(i, i));
-                z(i) += dist(rng) * sigma;
-            }
+            arma::vec noise = arma::chol(cfg.measNoiseCov, "lower") * arma::randn(m);
+            z += noise;
             meas.measurements.push_back(z);
         }
 
@@ -360,6 +355,12 @@ public:
 template <typename TrackerType>
 class MonteCarlo {
 public:
+    // Constructor with config and optional tracker factory
+    MonteCarlo(const MonteCarloConfig& cfg,
+               std::function<TrackerType()> factory = nullptr)
+        : cfg_(cfg), trackerFactory_(factory) {}
+
+    // Deprecated: use constructor with factory parameter
     explicit MonteCarlo(const MonteCarloConfig& cfg) : cfg_(cfg) {}
 
     // Run benchmarking trials
@@ -403,6 +404,7 @@ public:
 
 private:
     MonteCarloConfig cfg_;
+    std::function<TrackerType()> trackerFactory_;
 
     // Run a single trial and collect metrics
     TrialMetrics runSingleTrial(const TruthTrajectory& truth,
@@ -411,7 +413,7 @@ private:
         metrics.num_steps = truth.target_states.size();
 
         TrackerType tracker = createTracker();
-        tracker.setState(cfg_.P0, cfg_.P0);
+        tracker.setState(cfg_.x0, cfg_.P0);
 
         // Track estimates and covariances
         std::vector<arma::vec> estimates;
@@ -447,11 +449,9 @@ private:
         return metrics;
     }
 
-    // Create a tracker instance (stub - needs actual tracker construction)
+    // Create a tracker instance using factory if provided, otherwise default construct
     TrackerType createTracker() {
-        // This would be specialized for each tracker type
-        // For now, return a default-constructed tracker
-        return TrackerType();
+        return trackerFactory_ ? trackerFactory_() : TrackerType();
     }
 
     // Helper to compute position RMSE
