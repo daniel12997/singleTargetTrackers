@@ -15,6 +15,8 @@
 //   Van Loan (1978) (spec:L1116)
 
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
+#include <stt/utils/angle_wrap.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -47,12 +49,14 @@ struct ConstantTurnRate3D {
     static constexpr int PX = 0, PY = 1, PZ = 2;
     static constexpr int V = 3, HDG = 4, PITCH = 5, OMEGA = 6;
 
-    arma::vec f(const arma::vec& x, double dt) const {
+    static constexpr arma::uword N = 7;
+
+    StateVec<N> f(const StateVec<N>& x, double dt) const {
         const double v = x(V), h = x(HDG), p = x(PITCH), w = x(OMEGA);
         const double ch = std::cos(h), sh = std::sin(h);
         const double cp = std::cos(p), sp = std::sin(p);
 
-        arma::vec xp = x;
+        StateVec<N> xp = x;
 
         // NED velocity components (spec:L535)
         // vx = v*cos(h)*cos(p), vy = v*sin(h)*cos(p), vz = -v*sin(p)
@@ -80,20 +84,21 @@ struct ConstantTurnRate3D {
         }
 
         // Wrap heading to [-pi, pi]
-        xp(HDG) = std::fmod(xp(HDG) + M_PI, 2.0 * M_PI);
-        if (xp(HDG) < 0) xp(HDG) += 2.0 * M_PI;
-        xp(HDG) -= M_PI;
+        xp(HDG) = std::fmod(xp(HDG) + detail::kPi, 2.0 * detail::kPi);
+        if (xp(HDG) < 0) xp(HDG) += 2.0 * detail::kPi;
+        xp(HDG) -= detail::kPi;
 
         // speed, pitch, omega unchanged
         return xp;
     }
 
-    arma::mat F(const arma::vec& x, double dt) const {
+    StateMat<N> F(const StateVec<N>& x, double dt) const {
         const double v = x(V), h = x(HDG), p = x(PITCH), w = x(OMEGA);
         const double ch = std::cos(h), sh = std::sin(h);
         const double cp = std::cos(p), sp = std::sin(p);
 
-        arma::mat Fmat = arma::eye(7, 7);
+        StateMat<N> Fmat;
+        Fmat.eye();
         Fmat(HDG, OMEGA) = dt;
 
         const double eps = 1e-8;
@@ -134,16 +139,17 @@ struct ConstantTurnRate3D {
 
     // Q(dt) overload uses cached state from last predict (set by filter before calling)
     // This allows uniform Q(dt) calls from filter base while supporting state-dependent Q.
-    mutable arma::vec cachedState_;
+    mutable StateVec<N> cachedState_;
 
-    void cacheState(const arma::vec& x) const { cachedState_ = x; }
+    void cacheState(const StateVec<N>& x) const { cachedState_ = x; }
 
-    arma::mat Q(double dt) const {
+    StateMat<N> Q(double dt) const {
         return Q(dt, cachedState_);
     }
 
     // Full Van Loan with state-dependent A_c (spec:L552).
-    arma::mat Q(double dt, const arma::vec& x) const {
+    // expmat returns dynamic arma::mat — result is copied into fixed StateMat<7>.
+    StateMat<N> Q(double dt, const StateVec<N>& x) const {
         arma::mat A_c = continuousA(x);
         arma::mat G = arma::zeros(7, 4);
         G(3, 0) = 1.0;
@@ -160,19 +166,25 @@ struct ConstantTurnRate3D {
         Z.submat(7, 7, 13, 13) = A_c.t() * dt;
 
         arma::mat M = arma::expmat(Z);
-        arma::mat Q_d = M.submat(7, 7, 13, 13).t() * M.submat(0, 7, 6, 13);
-        return (Q_d + Q_d.t()) / 2.0;
+        arma::mat Q_dyn = M.submat(7, 7, 13, 13).t() * M.submat(0, 7, 6, 13);
+        Q_dyn = (Q_dyn + Q_dyn.t()) / 2.0;
+
+        // Copy dynamic result into fixed type
+        StateMat<N> result;
+        result = Q_dyn;
+        return result;
     }
 
 private:
-    arma::mat continuousA(const arma::vec& x) const {
+    StateMat<N> continuousA(const StateVec<N>& x) const {
         // Continuous-time system matrix for Van Loan
         // A_c is the Jacobian of the continuous dynamics dx/dt = g(x)
         const double v = x(V), h = x(HDG), p = x(PITCH);
         const double ch = std::cos(h), sh = std::sin(h);
         const double cp = std::cos(p), sp = std::sin(p);
 
-        arma::mat A = arma::zeros(7, 7);
+        StateMat<N> A;
+        A.zeros();
         // d(px_dot)/d(v) = cos(h)*cos(p)
         A(PX, V) = ch * cp;
         A(PX, HDG) = -v * sh * cp;

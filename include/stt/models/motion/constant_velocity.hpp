@@ -12,6 +12,7 @@
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
 
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -25,25 +26,28 @@ template <typename Tag = void>
 struct ConstantVelocity3D {
     double q = 1.0;
 
-    arma::vec f(const arma::vec& x, double dt) const {
-        arma::vec xp = x;
+    static constexpr arma::uword N = 6;
+
+    StateVec<N> f(const StateVec<N>& x, double dt) const {
+        StateVec<N> xp = x;
         xp(0) += x(3) * dt;
         xp(1) += x(4) * dt;
         xp(2) += x(5) * dt;
         return xp;
     }
 
-    arma::mat F(const arma::vec& /*x*/, double dt) const {
-        arma::mat Fmat = arma::eye(6, 6);
+    StateMat<N> F(const StateVec<N>& /*x*/, double dt) const {
+        StateMat<N> Fmat;
+        Fmat.eye();
         Fmat(0, 3) = dt;
         Fmat(1, 4) = dt;
         Fmat(2, 5) = dt;
         return Fmat;
     }
 
-    void cacheState(const arma::vec& /*x*/) {}  // no-op for state-independent Q
+    void cacheState(const StateVec<N>& /*x*/) {}  // no-op for state-independent Q
 
-    arma::mat Q(double dt) const {
+    StateMat<N> Q(double dt) const {
         const double dt2 = dt * dt;
         const double dt3 = dt2 * dt;
         arma::mat22 Q1d;
@@ -51,7 +55,8 @@ struct ConstantVelocity3D {
         Q1d(0, 1) = q * dt2 / 2.0;
         Q1d(1, 0) = q * dt2 / 2.0;
         Q1d(1, 1) = q * dt;
-        arma::mat Qmat = arma::zeros(6, 6);
+        StateMat<N> Qmat;
+        Qmat.zeros();
         Qmat(0, 0) = Q1d(0, 0);  Qmat(0, 3) = Q1d(0, 1);
         Qmat(3, 0) = Q1d(1, 0);  Qmat(3, 3) = Q1d(1, 1);
         Qmat(1, 1) = Q1d(0, 0);  Qmat(1, 4) = Q1d(0, 1);

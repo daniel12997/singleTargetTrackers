@@ -28,6 +28,8 @@
 //   (spec:L1110)
 
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
+#include <stt/utils/angle_wrap.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -35,6 +37,7 @@
 #include <armadillo>
 #pragma GCC diagnostic pop
 
+#include <array>
 #include <vector>
 #include <tuple>
 #include <type_traits>
@@ -96,11 +99,11 @@ struct any_is_angle_space<M, Rest...> {
 // Compile-time iteration helpers for IMM sub-model operations
 // ---------------------------------------------------------------------------
 
-// Helper: fill vector of native state dimensions for each sub-model
+// Helper: fill array of native state dimensions for each sub-model
 template <arma::uword J, arma::uword Total>
 struct IMMNativeDimHelper {
     template <typename IMMType>
-    static void run(IMMType& imm, std::vector<arma::uword>& dims) {
+    static void run(IMMType& imm, std::array<arma::uword, IMMType::kNumModels>& dims) {
         dims[J] = static_cast<arma::uword>(
             state_dim_of<typename std::tuple_element<J, typename IMMType::SubModelTuple>::type>::value);
         IMMNativeDimHelper<J + 1, Total>::run(imm, dims);
@@ -110,7 +113,7 @@ struct IMMNativeDimHelper {
 template <arma::uword Total>
 struct IMMNativeDimHelper<Total, Total> {
     template <typename IMMType>
-    static void run(IMMType& /*imm*/, std::vector<arma::uword>& /*dims*/) {}
+    static void run(IMMType& /*imm*/, std::array<arma::uword, IMMType::kNumModels>& /*dims*/) {}
 };
 
 // Sub-model init: project common state/cov into each sub-model's storage
@@ -122,21 +125,15 @@ struct IMMInitHelper {
             state_dim_of<typename std::tuple_element<J, typename IMMType::SubModelTuple>::type>::value);
         const arma::uword N = static_cast<arma::uword>(IMMType::kCommonStateDim);
 
-        arma::vec xj(N, arma::fill::zeros);
-        arma::mat Pj(N, N, arma::fill::zeros);
+        imm.subModelStates[J].zeros();
+        imm.subModelCovs[J].zeros();
 
-        xj.subvec(0, nj - 1) = x.subvec(0, nj - 1);
-        if (nj < N) {
-            xj.subvec(nj, N - 1).zeros();
-        }
+        imm.subModelStates[J].subvec(0, nj - 1) = x.subvec(0, nj - 1);
 
-        Pj.submat(0, 0, nj - 1, nj - 1) = P.submat(0, 0, nj - 1, nj - 1);
+        imm.subModelCovs[J].submat(0, 0, nj - 1, nj - 1) = P.submat(0, 0, nj - 1, nj - 1);
         for (arma::uword i = nj; i < N; ++i) {
-            Pj(i, i) = imm.immDefaultVariance;
+            imm.subModelCovs[J](i, i) = imm.immDefaultVariance;
         }
-
-        imm.subModelStates[J] = xj;
-        imm.subModelCovs[J] = Pj;
 
         IMMInitHelper<J + 1, Total>::run(imm, x, P);
     }
@@ -149,39 +146,50 @@ struct IMMInitHelper<Total, Total> {
 };
 
 // Sub-model predict: propagate each sub-model using its own f/F/Q
+// Internal sub-model calls use dynamic types since sub-models may have different
+// native dimensions (heterogeneous dims) — accepted hot-path allocation per design.
+// The fixed-type return values from f/F/Q implicitly convert to arma::vec/mat.
 template <arma::uword J, arma::uword Total>
 struct IMMPredictHelper {
     template <typename IMMType>
     static void run(IMMType& imm, double dt) {
         using SubModel = typename std::tuple_element<J, typename IMMType::SubModelTuple>::type;
-        const arma::uword nj = static_cast<arma::uword>(state_dim_of<SubModel>::value);
+        static constexpr arma::uword nj =
+            static_cast<arma::uword>(state_dim_of<SubModel>::value);
         const arma::uword N = static_cast<arma::uword>(IMMType::kCommonStateDim);
 
-        arma::vec xj_native = imm.mixedStates[J].subvec(0, nj - 1);
+        // Build native-dim fixed-type state from common-space mixed state
+        StateVec<nj> xj_native;
+        for (arma::uword k = 0; k < nj; ++k) {
+            xj_native(k) = imm.mixedStates[J](k);
+        }
         arma::mat Pj_native = imm.mixedCovs[J].submat(0, 0, nj - 1, nj - 1);
 
         const SubModel& model = std::get<J>(imm.subModels);
-        arma::vec xj_pred = model.f(xj_native, dt);
-        arma::mat Fj = model.F(xj_native, dt);
-        arma::mat Qj = model.Q(dt);
+        // Fixed-type return values implicitly convert to arma::vec/mat
+        StateVec<nj> xj_pred = model.f(xj_native, dt);
+        StateMat<nj> Fj_fixed = model.F(xj_native, dt);
+        StateMat<nj> Qj_fixed = model.Q(dt);
 
+        // Compute predicted covariance in native dim (dynamic intermediates)
+        arma::mat Fj(Fj_fixed.memptr(), nj, nj);
+        arma::mat Qj(Qj_fixed.memptr(), nj, nj);
         arma::mat Pj_pred_native = Fj * Pj_native * Fj.t() + Qj;
 
-        arma::vec xj_common(N, arma::fill::zeros);
-        arma::mat Pj_common(N, N, arma::fill::zeros);
+        imm.subModelStates[J].zeros();
+        imm.subModelCovs[J].zeros();
 
-        xj_common.subvec(0, nj - 1) = xj_pred;
-        Pj_common.submat(0, 0, nj - 1, nj - 1) = Pj_pred_native;
+        for (arma::uword k = 0; k < nj; ++k) {
+            imm.subModelStates[J](k) = xj_pred(k);
+        }
+        imm.subModelCovs[J].submat(0, 0, nj - 1, nj - 1) = Pj_pred_native;
 
         if (nj < N) {
-            xj_common.subvec(nj, N - 1) = imm.mixedStates[J].subvec(nj, N - 1);
+            imm.subModelStates[J].subvec(nj, N - 1) = imm.mixedStates[J].subvec(nj, N - 1);
             for (arma::uword i = nj; i < N; ++i) {
-                Pj_common(i, i) = imm.immDefaultVariance;
+                imm.subModelCovs[J](i, i) = imm.immDefaultVariance;
             }
         }
-
-        imm.subModelStates[J] = xj_common;
-        imm.subModelCovs[J] = Pj_common;
 
         IMMPredictHelper<J + 1, Total>::run(imm, dt);
     }
@@ -201,8 +209,8 @@ struct IMMUpdateHelper {
                     const MeasModel& measModel, const Platform& platform) {
         using FullIMM = IMMType;
 
-        arma::vec& xj = imm.subModelStates[J];
-        arma::mat& Pj = imm.subModelCovs[J];
+        auto& xj = imm.subModelStates[J];
+        auto& Pj = imm.subModelCovs[J];
 
         arma::mat Hj = measModel.template H<FullIMM>(xj, platform);
         arma::vec z_pred = measModel.template h<FullIMM>(xj, platform);
@@ -212,8 +220,8 @@ struct IMMUpdateHelper {
         for (arma::uword k = 0; k < static_cast<arma::uword>(isAngle.size()); ++k) {
             if (isAngle[static_cast<size_t>(k)]) {
                 double diff = z(k) - z_pred(k);
-                while (diff > M_PI)  diff -= 2.0 * M_PI;
-                while (diff < -M_PI) diff += 2.0 * M_PI;
+                while (diff > detail::kPi)  diff -= 2.0 * detail::kPi;
+                while (diff < -detail::kPi) diff += 2.0 * detail::kPi;
                 innov(k) = diff;
             }
         }
@@ -254,18 +262,22 @@ struct IMM {
     static_assert(!any_is_angle_space<Models...>::value,
                   "IMM sub-models must not use AngleSpaceState (spec:L82)");
 
-    // Number of sub-models - use enum for compile-time constant
+    // Number of sub-models and common state dimension — use enum for compile-time constant
     enum { kNumModels = sizeof...(Models) };
     enum { kCommonStateDim = max_state_dim<Models...>::value };
+
+    // Convenience aliases for fixed common-space types
+    using CommonStateVec = StateVec<static_cast<arma::uword>(kCommonStateDim)>;
+    using CommonStateMat = StateMat<static_cast<arma::uword>(kCommonStateDim)>;
 
     // Expose the sub-model tuple type so helpers can access it
     using SubModelTuple = std::tuple<Models...>;
 
-    // Transition probability matrix [from][to] (Markov chain)
-    arma::mat transitionMatrix;
+    // Transition probability matrix [from][to] (Markov chain) — fixed size
+    arma::mat::fixed<kNumModels, kNumModels> transitionMatrix;
 
     // Initial model probabilities
-    arma::vec initialProbs;
+    arma::vec::fixed<kNumModels> initialProbs;
 
     // Default variance for unmapped states (spec:L625)
     double immDefaultVariance = 1e6;
@@ -273,57 +285,56 @@ struct IMM {
     // Sub-models stored in a tuple
     std::tuple<Models...> subModels;
 
-    // Current model probabilities (weights)
-    arma::vec modelProbs;
+    // Current model probabilities (weights) — fixed size
+    arma::vec::fixed<kNumModels> modelProbs;
 
     // Predicted model probabilities (c_j = sum_i p_{ij} * mu_i) stored by interact()
     // Used as Bayesian prior in updateModelProbs() (spec:L607)
-    arma::vec predictedProbs_;
+    arma::vec::fixed<kNumModels> predictedProbs_;
 
-    // Per-model states and covariances
-    std::vector<arma::vec> subModelStates;
-    std::vector<arma::mat> subModelCovs;
+    // Per-model states and covariances in common space — fixed std::array
+    std::array<CommonStateVec, kNumModels> subModelStates;
+    std::array<CommonStateMat, kNumModels> subModelCovs;
 
-    // Per-model innovations and innovation covariances (cached during update)
-    std::vector<arma::vec> subModelInnovations;
-    std::vector<arma::mat> subModelInnovationCovs;
+    // Per-model innovations and innovation covariances (measurement dim varies)
+    std::array<arma::vec, kNumModels> subModelInnovations;
+    std::array<arma::mat, kNumModels> subModelInnovationCovs;
 
-    // Interaction/mixing state (temporary)
-    std::vector<arma::vec> mixedStates;
-    std::vector<arma::mat> mixedCovs;
+    // Interaction/mixing state (temporary) — fixed common-space arrays
+    std::array<CommonStateVec, kNumModels> mixedStates;
+    std::array<CommonStateMat, kNumModels> mixedCovs;
 
     // Native state dimensions for each sub-model (populated by initSubModels)
-    std::vector<arma::uword> nativeDims_;
+    std::array<arma::uword, kNumModels> nativeDims_;
 
     // Constructor
-    IMM() : transitionMatrix(kNumModels, kNumModels, arma::fill::eye),
-            initialProbs(kNumModels, arma::fill::ones),
-            modelProbs(kNumModels),
-            predictedProbs_(kNumModels),
-            subModelStates(kNumModels),
-            subModelCovs(kNumModels),
-            subModelInnovations(kNumModels),
-            subModelInnovationCovs(kNumModels),
-            mixedStates(kNumModels),
-            mixedCovs(kNumModels),
-            nativeDims_(kNumModels, 0u) {
-        // Initialize probabilities uniformly; will be overridden by initSubModels
+    IMM() {
+        // Default transition: uniform (not identity) per spec bundled fix
+        transitionMatrix.fill(1.0 / static_cast<double>(kNumModels));
         initialProbs.fill(1.0 / static_cast<double>(kNumModels));
         modelProbs = initialProbs;
         predictedProbs_ = initialProbs;
+        // Zero-initialize fixed arrays
+        for (arma::uword j = 0; j < kNumModels; ++j) {
+            subModelStates[j].zeros();
+            subModelCovs[j].zeros();
+            mixedStates[j].zeros();
+            mixedCovs[j].zeros();
+            nativeDims_[j] = 0u;
+        }
     }
 
     // Accessor for sub-model params by index
-    template <arma::uword N>
-    typename std::tuple_element<N, std::tuple<Models...>>::type&
+    template <arma::uword Idx>
+    typename std::tuple_element<Idx, std::tuple<Models...>>::type&
     subModelParams() {
-        return std::get<N>(subModels);
+        return std::get<Idx>(subModels);
     }
 
-    template <arma::uword N>
-    const typename std::tuple_element<N, std::tuple<Models...>>::type&
+    template <arma::uword Idx>
+    const typename std::tuple_element<Idx, std::tuple<Models...>>::type&
     subModelParams() const {
-        return std::get<N>(subModels);
+        return std::get<Idx>(subModels);
     }
 
     // Initialize sub-model states from common state (called on filter setState)
@@ -344,7 +355,8 @@ struct IMM {
     // Produce mixed initial state and covariance for each sub-model j
     void interact(const arma::vec& x, const arma::mat& P) {
         // c_j = sum_i p_{ij} * mu_i (predicted model probabilities / normalization)
-        arma::vec c(kNumModels, arma::fill::zeros);
+        arma::vec::fixed<kNumModels> c;
+        c.zeros();
         for (arma::uword j = 0; j < kNumModels; ++j) {
             for (arma::uword i = 0; i < kNumModels; ++i) {
                 c(j) += transitionMatrix(i, j) * modelProbs(i);
@@ -360,8 +372,7 @@ struct IMM {
         predictedProbs_ = c;
 
         // Compute mixing probabilities: mu_{i|j} = p_{ij} * mu_i / c_j
-        std::vector<std::vector<double>> mixingProbs(kNumModels,
-                                                      std::vector<double>(kNumModels));
+        std::array<std::array<double, kNumModels>, kNumModels> mixingProbs;
         for (arma::uword j = 0; j < kNumModels; ++j) {
             for (arma::uword i = 0; i < kNumModels; ++i) {
                 mixingProbs[j][i] = (transitionMatrix(i, j) * modelProbs(i)) / c(j);
@@ -371,12 +382,11 @@ struct IMM {
         // Mixed initial state and covariance for each sub-model j
         // x_0j = sum_i mu_{i|j} * x_i
         // P_0j = sum_i mu_{i|j} * [P_i_capped + (x_i - x_0j) * (x_i - x_0j)^T]
-        // where P_i_capped uses model i's native block + model j's own covariance for
-        // dimensions beyond model i's native range. This prevents the immDefaultVariance
-        // placeholder (1e6) from inflating model j's uncertainty in its own native states.
+        const arma::uword N = static_cast<arma::uword>(kCommonStateDim);
+        (void)x; (void)P;  // dimensions encoded in fixed arrays
         for (arma::uword j = 0; j < kNumModels; ++j) {
-            mixedStates[j].zeros(x.n_rows);
-            mixedCovs[j].zeros(P.n_rows, P.n_cols);
+            mixedStates[j].zeros();
+            mixedCovs[j].zeros();
 
             // Compute mixed state
             for (arma::uword i = 0; i < kNumModels; ++i) {
@@ -385,10 +395,10 @@ struct IMM {
 
             // Compute mixed covariance with spread-of-means (spec:L603-605)
             // Use native-capped covariance for model i to avoid 1e6 placeholder pollution
-            const arma::uword nj = (nativeDims_.size() > j) ? nativeDims_[j] : x.n_rows;
+            const arma::uword nj = nativeDims_[j];
             for (arma::uword i = 0; i < kNumModels; ++i) {
-                arma::vec diff = subModelStates[i] - mixedStates[j];
-                if (i == j || nativeDims_.empty()) {
+                CommonStateVec diff = subModelStates[i] - mixedStates[j];
+                if (i == j) {
                     // Same model: use full covariance
                     mixedCovs[j] += mixingProbs[j][i] * (subModelCovs[i] + diff * diff.t());
                 } else {
@@ -396,8 +406,7 @@ struct IMM {
                     // For model j's "extra" dimensions (beyond model i's native dim), use
                     // model j's own covariance block instead of model i's placeholder.
                     const arma::uword ni = nativeDims_[i];
-                    arma::mat Pcapped = subModelCovs[i];
-                    const arma::uword N = static_cast<arma::uword>(kCommonStateDim);
+                    CommonStateMat Pcapped = subModelCovs[i];
                     if (ni < N && ni < nj) {
                         // Replace the extra block (ni..nj-1) with model j's own estimate
                         arma::uword extra_start = ni;
@@ -439,7 +448,10 @@ struct IMM {
     // Full Gaussian likelihood including det(S) normalization.
     // mu_j^new = (c_j * N(innov_j; 0, S_j)) / sum_k(c_k * N(innov_k; 0, S_k))
     void updateModelProbs() {
-        arma::vec log_weights(kNumModels);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+        arma::vec::fixed<kNumModels> log_weights(arma::fill::zeros);
+#pragma GCC diagnostic pop
 
         for (arma::uword j = 0; j < kNumModels; ++j) {
             double d2 = 0.0;
@@ -455,7 +467,7 @@ struct IMM {
             // Full log-Gaussian likelihood: -0.5*(d2 + log(det(S)) + m*log(2*pi))
             double log_det_S = std::log(std::max(arma::det(subModelInnovationCovs[j]), 1e-300));
             double m = static_cast<double>(subModelInnovationCovs[j].n_rows);
-            double log_lik = -0.5 * (d2 + log_det_S + m * std::log(2.0 * M_PI));
+            double log_lik = -0.5 * (d2 + log_det_S + m * std::log(2.0 * detail::kPi));
 
             // Use predictedProbs_ (c_j) as Bayesian prior
             double log_prior = std::log(std::max(predictedProbs_(j), 1e-300));
@@ -464,7 +476,7 @@ struct IMM {
 
         // Numerically stable softmax: subtract max before exp
         double log_max = arma::max(log_weights);
-        arma::vec weights(kNumModels);
+        arma::vec::fixed<kNumModels> weights;
         for (arma::uword j = 0; j < kNumModels; ++j) {
             weights(j) = std::exp(log_weights(j) - log_max);
         }
@@ -487,39 +499,49 @@ struct IMM {
     // x_combined = sum_j mu_j * x_j
     // P_combined = sum_j mu_j * [P_j + (x_j - x_combined)(x_j - x_combined)^T]
     void combine(arma::vec& x, arma::mat& P) {
-        // Compute combined state
-        x.zeros(subModelStates[0].n_rows);
+        CommonStateVec x_combined;
+        x_combined.zeros();
         for (arma::uword j = 0; j < kNumModels; ++j) {
-            x += modelProbs(j) * subModelStates[j];
+            x_combined += modelProbs(j) * subModelStates[j];
         }
 
-        // Compute combined covariance with spread-of-means
-        P.zeros(subModelCovs[0].n_rows, subModelCovs[0].n_cols);
+        CommonStateMat P_combined;
+        P_combined.zeros();
         for (arma::uword j = 0; j < kNumModels; ++j) {
-            arma::vec diff = subModelStates[j] - x;
-            P += modelProbs(j) * (subModelCovs[j] + diff * diff.t());
+            CommonStateVec diff = subModelStates[j] - x_combined;
+            P_combined += modelProbs(j) * (subModelCovs[j] + diff * diff.t());
         }
+
+        // Write back to dynamic output (callers may use dynamic arma::vec/mat)
+        x = arma::vec(x_combined.memptr(), static_cast<arma::uword>(kCommonStateDim));
+        P = arma::mat(P_combined.memptr(),
+                      static_cast<arma::uword>(kCommonStateDim),
+                      static_cast<arma::uword>(kCommonStateDim));
     }
 
     // Get current model probabilities
-    arma::vec getModelProbabilities() const {
+    arma::vec::fixed<kNumModels> getModelProbabilities() const {
         return modelProbs;
     }
 
-    // Dummy f() and F() for trait compatibility
+    // Dummy f(), F(), Q() for trait compatibility
     // IMM itself doesn't have f/F; those are delegated to sub-models
-    arma::vec f(const arma::vec& x, double /*dt*/) const {
+    CommonStateVec f(const CommonStateVec& x, double /*dt*/) const {
         return x;  // No-op; filter calls sub-models directly
     }
 
-    arma::mat F(const arma::vec& x, double /*dt*/) const {
-        return arma::eye(x.n_rows, x.n_rows);  // No-op
+    CommonStateMat F(const CommonStateVec& /*x*/, double /*dt*/) const {
+        CommonStateMat result;
+        result.eye();
+        return result;
     }
 
-    void cacheState(const arma::vec& /*x*/) {}
+    void cacheState(const CommonStateVec& /*x*/) {}
 
-    arma::mat Q(double /*dt*/) const {
-        return arma::zeros(kCommonStateDim, kCommonStateDim);  // No-op
+    CommonStateMat Q(double /*dt*/) const {
+        CommonStateMat result;
+        result.zeros();
+        return result;
     }
 };
 

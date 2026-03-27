@@ -466,9 +466,7 @@ TEST(IMMTest, InteractionAndCombination) {
     imm.initialProbs = {0.9, 0.1};
     imm.modelProbs = imm.initialProbs;
 
-    // Set up sub-model states
-    imm.subModelStates.resize(2);
-    imm.subModelCovs.resize(2);
+    // Set up sub-model states (std::array, no resize needed)
     imm.subModelStates[0] = arma::vec({5000, 3000, -1000, 10, 5, -2, 0, 0, 0});
     imm.subModelStates[1] = arma::vec({5000, 3000, -1000, 10, 5, -2, 1, -0.5, 0.5});
     imm.subModelCovs[0] = arma::eye(9, 9) * 100.0;
@@ -504,9 +502,7 @@ TEST(IMMTest, ModelProbabilityUpdate) {
     imm.initialProbs = {0.9, 0.1};
     imm.modelProbs = imm.initialProbs;
 
-    // Set up innovations and innovation covariances
-    imm.subModelInnovations.resize(2);
-    imm.subModelInnovationCovs.resize(2);
+    // Set up innovations and innovation covariances (std::array, no resize needed)
 
     // First model: small innovation (good likelihood)
     // d2_1 = (0.1^2 + 0.1^2 + 1^2) / 1.0 = 1.02

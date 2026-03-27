@@ -14,6 +14,7 @@
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
 
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -27,8 +28,10 @@ template <typename Tag = void>
 struct ConstantAcceleration3D {
     double q = 1.0;
 
-    arma::vec f(const arma::vec& x, double dt) const {
-        arma::vec xp = x;
+    static constexpr arma::uword N = 9;
+
+    StateVec<N> f(const StateVec<N>& x, double dt) const {
+        StateVec<N> xp = x;
         const double dt2 = dt * dt;
         // pos += vel*dt + 0.5*acc*dt²
         xp(0) += x(3) * dt + 0.5 * x(6) * dt2;
@@ -42,9 +45,10 @@ struct ConstantAcceleration3D {
         return xp;
     }
 
-    arma::mat F(const arma::vec& /*x*/, double dt) const {
+    StateMat<N> F(const StateVec<N>& /*x*/, double dt) const {
         const double dt2 = dt * dt;
-        arma::mat Fmat = arma::eye(9, 9);
+        StateMat<N> Fmat;
+        Fmat.eye();
         for (arma::uword i = 0; i < 3; ++i) {
             Fmat(i, i + 3) = dt;
             Fmat(i, i + 6) = 0.5 * dt2;
@@ -53,9 +57,9 @@ struct ConstantAcceleration3D {
         return Fmat;
     }
 
-    void cacheState(const arma::vec& /*x*/) {}  // no-op for state-independent Q
+    void cacheState(const StateVec<N>& /*x*/) {}  // no-op for state-independent Q
 
-    arma::mat Q(double dt) const {
+    StateMat<N> Q(double dt) const {
         const double dt2 = dt * dt;
         const double dt3 = dt2 * dt;
         const double dt4 = dt3 * dt;
@@ -68,7 +72,8 @@ struct ConstantAcceleration3D {
         Q1d(2, 0) = q * dt3 / 6.0;   Q1d(2, 1) = q * dt2 / 2.0;   Q1d(2, 2) = q * dt;
 
         // Block-diagonal 9x9: rows/cols {0,3,6}, {1,4,7}, {2,5,8}
-        arma::mat Qmat = arma::zeros(9, 9);
+        StateMat<N> Qmat;
+        Qmat.zeros();
         for (arma::uword axis = 0; axis < 3; ++axis) {
             arma::uword idx[3] = {axis, axis + 3, axis + 6};
             for (arma::uword i = 0; i < 3; ++i)

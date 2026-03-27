@@ -13,6 +13,7 @@
 //   Van Loan (1978) (spec:L1116)
 
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -29,7 +30,9 @@ struct SingerAcceleration3D {
     double tau = 5.0;     // correlation time (s)
     double a_max = 3.0;   // maximum acceleration (m/s²)
 
-    arma::vec f(const arma::vec& x, double dt) const {
+    static constexpr arma::uword N = 9;
+
+    StateVec<N> f(const StateVec<N>& x, double dt) const {
         const double alpha = 1.0 / tau;
         const double eadt = std::exp(-alpha * dt);
 
@@ -44,7 +47,7 @@ struct SingerAcceleration3D {
         F1d(2, 1) = 0.0;
         F1d(2, 2) = eadt;
 
-        arma::vec xp(9);
+        StateVec<N> xp;
         for (arma::uword axis = 0; axis < 3; ++axis) {
             arma::vec3 state_1d = {x(axis), x(axis + 3), x(axis + 6)};
             arma::vec3 pred_1d = F1d * state_1d;
@@ -55,7 +58,7 @@ struct SingerAcceleration3D {
         return xp;
     }
 
-    arma::mat F(const arma::vec& /*x*/, double dt) const {
+    StateMat<N> F(const StateVec<N>& /*x*/, double dt) const {
         const double alpha = 1.0 / tau;
         const double eadt = std::exp(-alpha * dt);
 
@@ -64,7 +67,8 @@ struct SingerAcceleration3D {
         F1d(1, 0) = 0.0;  F1d(1, 1) = 1.0; F1d(1, 2) = (1.0 - eadt) / alpha;
         F1d(2, 0) = 0.0;  F1d(2, 1) = 0.0; F1d(2, 2) = eadt;
 
-        arma::mat Fmat = arma::zeros(9, 9);
+        StateMat<N> Fmat;
+        Fmat.zeros();
         for (arma::uword axis = 0; axis < 3; ++axis) {
             arma::uword idx[3] = {axis, axis + 3, axis + 6};
             for (arma::uword i = 0; i < 3; ++i)
@@ -74,22 +78,25 @@ struct SingerAcceleration3D {
         return Fmat;
     }
 
-    void cacheState(const arma::vec& /*x*/) {}  // no-op for state-independent Q
+    void cacheState(const StateVec<N>& /*x*/) {}  // no-op for state-independent Q
 
-    arma::mat Q(double dt) const {
+    StateMat<N> Q(double dt) const {
         // Van Loan method (spec:L564, L1116)
         const double alpha = 1.0 / tau;
         const double sigma_a = a_max / 3.0;  // spec:L564
         const double q_s = 2.0 * sigma_a * sigma_a / tau;
 
         // Per-axis continuous-time system matrix A_c (3×3)
-        arma::mat33 A_c = arma::zeros(3, 3);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+        arma::mat33 A_c(arma::fill::zeros);
+#pragma GCC diagnostic pop
         A_c(0, 1) = 1.0;
         A_c(1, 2) = 1.0;
         A_c(2, 2) = -alpha;
 
         // Per-axis noise input: G = [0; 0; 1], Q_c_scalar = q_s
-        arma::mat33 GQG = arma::zeros(3, 3);
+        arma::mat33 GQG(arma::fill::zeros);
         GQG(2, 2) = q_s;
 
         // Van Loan block matrix: Z = [-A_c, GQG; 0, A_c'] * dt
@@ -107,7 +114,8 @@ struct SingerAcceleration3D {
         Q1d = (Q1d + Q1d.t()) / 2.0;  // enforce symmetry
 
         // Block-diagonal 9×9
-        arma::mat Qmat = arma::zeros(9, 9);
+        StateMat<N> Qmat;
+        Qmat.zeros();
         for (arma::uword axis = 0; axis < 3; ++axis) {
             arma::uword idx[3] = {axis, axis + 3, axis + 6};
             for (arma::uword i = 0; i < 3; ++i)
