@@ -91,7 +91,7 @@ Built-in Monte Carlo benchmarking with RMSE, NEES, ANEES, PCRLB, and track compl
 ### Build
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/singleTargetTrackers.git
+git clone https://github.com/daniel12997/singleTargetTrackers.git
 cd singleTargetTrackers
 cmake -B build -DSTT_ENABLE_SANITIZERS=OFF
 cmake --build build
@@ -116,13 +116,13 @@ cd build && ctest --output-on-failure
 
 With CPM:
 ```cmake
-CPMAddPackage("gh:YOUR_USERNAME/singleTargetTrackers@0.1.0")
+CPMAddPackage("gh:daniel12997/singleTargetTrackers@0.1.0")
 target_link_libraries(your_target PRIVATE stt)
 ```
 
 Or with FetchContent:
 ```cmake
-FetchContent_Declare(stt GIT_REPOSITORY https://github.com/YOUR_USERNAME/singleTargetTrackers.git GIT_TAG v0.1.0)
+FetchContent_Declare(stt GIT_REPOSITORY https://github.com/daniel12997/singleTargetTrackers.git GIT_TAG v0.1.0)
 FetchContent_MakeAvailable(stt)
 target_link_libraries(your_target PRIVATE stt)
 ```

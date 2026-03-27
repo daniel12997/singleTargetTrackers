@@ -1,5 +1,10 @@
 cmake_minimum_required(VERSION 3.14)
-project(singleTargetTrackers VERSION 0.1.0 LANGUAGES CXX)
+project(singleTargetTrackers
+    VERSION 0.1.0
+    LANGUAGES CXX
+    DESCRIPTION "Header-only C++ library for single-target tracking filters"
+    HOMEPAGE_URL "https://github.com/daniel12997/singleTargetTrackers"
+)
 
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
