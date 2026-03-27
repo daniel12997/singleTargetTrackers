@@ -1,0 +1,671 @@
+Start testing: Mar 26 23:14 EDT
+----------------------------------------------------------
+5/30 Testing: test_kalman_filter
+5/30 Test: test_kalman_filter
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_kalman_filter"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_kalman_filter" start time: Mar 26 23:14 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 12 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 12 tests from KalmanFilterTest
+[ RUN      ] KalmanFilterTest.Construction
+[       OK ] KalmanFilterTest.Construction (0 ms)
+[ RUN      ] KalmanFilterTest.SetAndGetState
+[       OK ] KalmanFilterTest.SetAndGetState (0 ms)
+[ RUN      ] KalmanFilterTest.PredictUpdatesState
+[       OK ] KalmanFilterTest.PredictUpdatesState (0 ms)
+[ RUN      ] KalmanFilterTest.PredictGrowsCovariance
+[       OK ] KalmanFilterTest.PredictGrowsCovariance (0 ms)
+[ RUN      ] KalmanFilterTest.CovarianceSymmetryAfterPredict
+[       OK ] KalmanFilterTest.CovarianceSymmetryAfterPredict (0 ms)
+[ RUN      ] KalmanFilterTest.UpdateReducesCovariance
+[       OK ] KalmanFilterTest.UpdateReducesCovariance (0 ms)
+[ RUN      ] KalmanFilterTest.CovarianceSymmetryAfterUpdate
+[       OK ] KalmanFilterTest.CovarianceSymmetryAfterUpdate (0 ms)
+[ RUN      ] KalmanFilterTest.InnovationStatistics
+[       OK ] KalmanFilterTest.InnovationStatistics (0 ms)
+[ RUN      ] KalmanFilterTest.InnovationBeforeFirstUpdate
+[       OK ] KalmanFilterTest.InnovationBeforeFirstUpdate (0 ms)
+[ RUN      ] KalmanFilterTest.UpdateAtOriginSensor
+[       OK ] KalmanFilterTest.UpdateAtOriginSensor (0 ms)
+[ RUN      ] KalmanFilterTest.MultiplePredictUpdateCycles
+[       OK ] KalmanFilterTest.MultiplePredictUpdateCycles (0 ms)
+[ RUN      ] KalmanFilterTest.CovariancePositiveDefiniteAfterManyCycles
+[       OK ] KalmanFilterTest.CovariancePositiveDefiniteAfterManyCycles (2 ms)
+[----------] 12 tests from KalmanFilterTest (4 ms total)
+
+[----------] Global test environment tear-down
+[==========] 12 tests from 1 test suite ran. (4 ms total)
+[  PASSED  ] 12 tests.
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"test_kalman_filter" end time: Mar 26 23:14 EDT
+"test_kalman_filter" time elapsed: 00:00:00
+----------------------------------------------------------
+
+6/30 Testing: test_ekf
+6/30 Test: test_ekf
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_ekf"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_ekf" start time: Mar 26 23:14 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 5 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 5 tests from EKFTest
+[ RUN      ] EKFTest.Construction
+[       OK ] EKFTest.Construction (0 ms)
+[ RUN      ] EKFTest.PredictMatchesKF
+[       OK ] EKFTest.PredictMatchesKF (0 ms)
+[ RUN      ] EKFTest.UpdateWithNonlinearMeasurement
+[       OK ] EKFTest.UpdateWithNonlinearMeasurement (0 ms)
+[ RUN      ] EKFTest.CovarianceSymmetryAndPD
+[       OK ] EKFTest.CovarianceSymmetryAndPD (2 ms)
+[ RUN      ] EKFTest.InnovationAngleWrapping
+[       OK ] EKFTest.InnovationAngleWrapping (0 ms)
+[----------] 5 tests from EKFTest (2 ms total)
+
+[----------] Global test environment tear-down
+[==========] 5 tests from 1 test suite ran. (2 ms total)
+[  PASSED  ] 5 tests.
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_ekf" end time: Mar 26 23:14 EDT
+"test_ekf" time elapsed: 00:00:00
+----------------------------------------------------------
+
+11/30 Testing: test_sqrt_filters
+11/30 Test: test_sqrt_filters
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_sqrt_filters"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_sqrt_filters" start time: Mar 26 23:14 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 18 tests from 4 test suites.
+[----------] Global test environment set-up.
+[----------] 4 tests from SqrtKFTest
+[ RUN      ] SqrtKFTest.MatchesKFOutput
+[       OK ] SqrtKFTest.MatchesKFOutput (2 ms)
+[ RUN      ] SqrtKFTest.CholeskyFactorAvailable
+[       OK ] SqrtKFTest.CholeskyFactorAvailable (0 ms)
+[ RUN      ] SqrtKFTest.GuaranteedPDAfterManyCycles
+[       OK ] SqrtKFTest.GuaranteedPDAfterManyCycles (21 ms)
+[ RUN      ] SqrtKFTest.CholeskyConsistentAfterUpdate
+[       OK ] SqrtKFTest.CholeskyConsistentAfterUpdate (0 ms)
+[----------] 4 tests from SqrtKFTest (24 ms total)
+
+[----------] 6 tests from SqrtEKFTest
+[ RUN      ] SqrtEKFTest.Construction
+[       OK ] SqrtEKFTest.Construction (0 ms)
+[ RUN      ] SqrtEKFTest.CholeskyFactorAccessible
+[       OK ] SqrtEKFTest.CholeskyFactorAccessible (0 ms)
+[ RUN      ] SqrtEKFTest.PredictMaintainsCholesky
+[       OK ] SqrtEKFTest.PredictMaintainsCholesky (0 ms)
+[ RUN      ] SqrtEKFTest.MatchesEKFOutputStructurally
+[       OK ] SqrtEKFTest.MatchesEKFOutputStructurally (0 ms)
+[ RUN      ] SqrtEKFTest.GuaranteedPDAfterManyCycles
+[       OK ] SqrtEKFTest.GuaranteedPDAfterManyCycles (2 ms)
+[ RUN      ] SqrtEKFTest.InnovationAngleWrapping
+[       OK ] SqrtEKFTest.InnovationAngleWrapping (0 ms)
+[----------] 6 tests from SqrtEKFTest (3 ms total)
+
+[----------] 7 tests from SqrtUKFTest
+[ RUN      ] SqrtUKFTest.Construction
+[       OK ] SqrtUKFTest.Construction (0 ms)
+[ RUN      ] SqrtUKFTest.CholeskyFactorAccessible
+[       OK ] SqrtUKFTest.CholeskyFactorAccessible (0 ms)
+[ RUN      ] SqrtUKFTest.PredictMaintainsCholesky
+[       OK ] SqrtUKFTest.PredictMaintainsCholesky (0 ms)
+[ RUN      ] SqrtUKFTest.MatchesUKFOutput
+[       OK ] SqrtUKFTest.MatchesUKFOutput (3 ms)
+[ RUN      ] SqrtUKFTest.GuaranteedPDAfterManyCycles
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+
+warning: solve(): system is singular; attempting approx solution
+[       OK ] SqrtUKFTest.GuaranteedPDAfterManyCycles (10 ms)
+[ RUN      ] SqrtUKFTest.InnovationAngleWrapping
+[       OK ] SqrtUKFTest.InnovationAngleWrapping (0 ms)
+[ RUN      ] SqrtUKFTest.DifferentAlphaBetaKappa
+[       OK ] SqrtUKFTest.DifferentAlphaBetaKappa (1 ms)
+[----------] 7 tests from SqrtUKFTest (16 ms total)
+
+[----------] 1 test from SqrtFiltersTest
+[ RUN      ] SqrtFiltersTest.SqrtEKFVsSqrtUKFBothPositiveDefinite
+[       OK ] SqrtFiltersTest.SqrtEKFVsSqrtUKFBothPositiveDefinite (1 ms)
+[----------] 1 test from SqrtFiltersTest (1 ms total)
+
+[----------] Global test environment tear-down
+[==========] 18 tests from 4 test suites ran. (46 ms total)
+[  PASSED  ] 18 tests.
+<end of output>
+Test time =   0.07 sec
+----------------------------------------------------------
+Test Passed.
+"test_sqrt_filters" end time: Mar 26 23:14 EDT
+"test_sqrt_filters" time elapsed: 00:00:00
+----------------------------------------------------------
+
+12/30 Testing: test_information_filter
+12/30 Test: test_information_filter
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_information_filter"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_information_filter" start time: Mar 26 23:14 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 14 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 14 tests from IKFTest
+[ RUN      ] IKFTest.Construction
+[       OK ] IKFTest.Construction (0 ms)
+[ RUN      ] IKFTest.SetAndGetState
+[       OK ] IKFTest.SetAndGetState (0 ms)
+[ RUN      ] IKFTest.InformationMatrixInitialized
+[       OK ] IKFTest.InformationMatrixInitialized (0 ms)
+[ RUN      ] IKFTest.InformationVectorInitialized
+[       OK ] IKFTest.InformationVectorInitialized (0 ms)
+[ RUN      ] IKFTest.PredictUpdatesState
+[       OK ] IKFTest.PredictUpdatesState (0 ms)
+[ RUN      ] IKFTest.PredictGrowsCovariance
+[       OK ] IKFTest.PredictGrowsCovariance (0 ms)
+[ RUN      ] IKFTest.CovarianceSymmetryAfterPredict
+[       OK ] IKFTest.CovarianceSymmetryAfterPredict (0 ms)
+[ RUN      ] IKFTest.UpdateReducesCovariance
+[       OK ] IKFTest.UpdateReducesCovariance (0 ms)
+[ RUN      ] IKFTest.UpdateCorrects
+[       OK ] IKFTest.UpdateCorrects (0 ms)
+[ RUN      ] IKFTest.MatchesKFSingleSensor
+[       OK ] IKFTest.MatchesKFSingleSensor (0 ms)
+[ RUN      ] IKFTest.MultiSensorFusionAdditive
+[       OK ] IKFTest.MultiSensorFusionAdditive (0 ms)
+[ RUN      ] IKFTest.InnovationStored
+[       OK ] IKFTest.InnovationStored (0 ms)
+[ RUN      ] IKFTest.CovarianceSymmetryAfterUpdate
+[       OK ] IKFTest.CovarianceSymmetryAfterUpdate (0 ms)
+[ RUN      ] IKFTest.StateFiniteAfterManyUpdates
+[       OK ] IKFTest.StateFiniteAfterManyUpdates (2 ms)
+[----------] 14 tests from IKFTest (4 ms total)
+
+[----------] Global test environment tear-down
+[==========] 14 tests from 1 test suite ran. (4 ms total)
+[  PASSED  ] 14 tests.
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_information_filter" end time: Mar 26 23:14 EDT
+"test_information_filter" time elapsed: 00:00:00
+----------------------------------------------------------
+
+18/30 Testing: test_pdaf
+18/30 Test: test_pdaf
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_pdaf"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_pdaf" start time: Mar 26 23:14 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 5 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 5 tests from PDAFTest
+[ RUN      ] PDAFTest.Construction
+[       OK ] PDAFTest.Construction (0 ms)
+[ RUN      ] PDAFTest.SingleMeasurementUpdate
+[       OK ] PDAFTest.SingleMeasurementUpdate (0 ms)
+[ RUN      ] PDAFTest.MultipleCandidates
+[       OK ] PDAFTest.MultipleCandidates (0 ms)
+[ RUN      ] PDAFTest.EmptyCandidatesMissedDetection
+[       OK ] PDAFTest.EmptyCandidatesMissedDetection (0 ms)
+[ RUN      ] PDAFTest.GateMethod
+[       OK ] PDAFTest.GateMethod (0 ms)
+[----------] 5 tests from PDAFTest (1 ms total)
+
+[----------] Global test environment tear-down
+[==========] 5 tests from 1 test suite ran. (1 ms total)
+[  PASSED  ] 5 tests.
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_pdaf" end time: Mar 26 23:14 EDT
+"test_pdaf" time elapsed: 00:00:00
+----------------------------------------------------------
+
+19/30 Testing: test_pdaf_clutter
+19/30 Test: test_pdaf_clutter
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_pdaf_clutter"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_pdaf_clutter" start time: Mar 26 23:14 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 1 test from IntegrationPDAFClutter
+[ RUN      ] IntegrationPDAFClutter.TrackingWithClutter
+[       OK ] IntegrationPDAFClutter.TrackingWithClutter (3 ms)
+[----------] 1 test from IntegrationPDAFClutter (4 ms total)
+
+[----------] 1 test from IntegrationPDAFMissedDetections
+[ RUN      ] IntegrationPDAFMissedDetections.HandlesGaps
+[       OK ] IntegrationPDAFMissedDetections.HandlesGaps (2 ms)
+[----------] 1 test from IntegrationPDAFMissedDetections (2 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 2 test suites ran. (6 ms total)
+[  PASSED  ] 2 tests.
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"test_pdaf_clutter" end time: Mar 26 23:14 EDT
+"test_pdaf_clutter" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Mar 26 23:14 EDT

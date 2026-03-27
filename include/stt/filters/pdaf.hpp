@@ -23,6 +23,7 @@
 
 #include <stt/utils/angle_wrap.hpp>
 #include <stt/platform/truth_platform.hpp>
+#include <stt/smoothers/track_history.hpp>
 #include <vector>
 #include <cmath>
 #include <stdexcept>
