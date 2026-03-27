@@ -6,6 +6,10 @@
 // Provides state management, predict/update interface, innovation statistics,
 // and gating. Delegates core predict/update operations to Derived via CRTP.
 //
+// All state/covariance members use fixed-size Armadillo types (arma::fixed)
+// for zero heap allocation on the hot path. Dimensions are resolved at
+// compile time via effective_dims<MotionModel, PlatformPolicy>.
+//
 // Template parameters:
 //   Derived       — concrete filter class
 //   MotionModel   — process model with f(), F(), Q()
@@ -16,6 +20,7 @@
 //   Kalman (1960) "A New Approach to Linear Filtering and Prediction Problems" (spec:L1052)
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
 
+#include <stt/types.hpp>
 #include <stt/platform/none_platform.hpp>
 #include <stt/platform/truth_platform.hpp>
 #include <stt/platform/augmented_state.hpp>
@@ -26,8 +31,11 @@
 #include <stt/smoothers/track_history.hpp>
 #include <typeinfo>
 #include <string>
+#include <memory>
+#include <array>
 #ifdef __GNUG__
 #include <cxxabi.h>
+#include <cstdlib>
 #endif
 
 #pragma GCC diagnostic push
@@ -47,17 +55,33 @@ template <typename Derived, typename MotionModel, typename MeasurementModel,
           typename PlatformPolicy = NonePlatform>
 class FilterBase {
 public:
-    // State dimension and measurement dimension
+    // -----------------------------------------------------------------------
+    // Compile-time dimension constants
+    // -----------------------------------------------------------------------
+
+    // Effective state dimension (includes augmentation if applicable)
+    static constexpr arma::uword N =
+        effective_dims<MotionModel, PlatformPolicy>::N;
+
+    // Measurement dimension
+    static constexpr arma::uword Nz =
+        static_cast<arma::uword>(MeasurementModel::kMeasDim);
+
+    // Target-only dimension (for getState() extraction when augmented)
+    static constexpr arma::uword N_target =
+        static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
+
+    // Legacy aliases for downstream compatibility during transition
     static constexpr int kStateDim = state_traits<MotionModel>::kStateDim;
     static constexpr int kMeasDim = MeasurementModel::kMeasDim;
 
     // Friend declarations for wrapper classes
-    // (Using template<> to allow any PDAF instantiation)
     template <typename>
     friend class PDAF;
 
     // Mutual exclusivity check
-    static_assert(!(is_augmented_state<PlatformPolicy>::value && is_considered_state<PlatformPolicy>::value),
+    static_assert(!(is_augmented_state<PlatformPolicy>::value
+                     && is_considered_state<PlatformPolicy>::value),
         "AugmentedState and ConsideredState are mutually exclusive (spec:L329)");
 
     // AngleSpaceState + AugmentedState<6> is not supported (spec:L756)
@@ -65,12 +89,6 @@ public:
                     && is_augmented_state<PlatformPolicy>::value
                     && augmented_state_dim<PlatformPolicy>::value == 6),
         "AngleSpaceState + AugmentedState<6> is not supported (spec:L756)");
-
-    // NOTE: spec:L47 requires static_assert preventing CovariancePlatform<AugmentedState>
-    // with NonePlatform trackers. In C++11, the Platform type is deduced at the call site
-    // and cannot be constrained against PlatformPolicy at class level. Users must ensure
-    // platform type matches the filter's policy. A C++17 if-constexpr or C++20 concepts
-    // solution would enable proper enforcement.
 
     // Move semantics: move-only class
     FilterBase(FilterBase&&) = default;
@@ -82,91 +100,120 @@ public:
 
     ~FilterBase() = default;
 
-    // Set state and covariance
-    void setState(const arma::vec& x, const arma::mat& P) {
+    // -----------------------------------------------------------------------
+    // State access
+    // -----------------------------------------------------------------------
+
+    // Set state and covariance.
+    // Accepts the full effective state (N), including augmentation portion.
+    void setState(const StateVec<N>& x, const StateMat<N>& P) {
         x_ = x;
         P_ = P;
         enforceSymmetry(P_);
         initialized_ = true;
         // For IMM motion models, distribute common state to sub-models
-        initSubModelsIfIMM(x, P, is_imm<MotionModel>{});
+        // Convert fixed -> dynamic for legacy IMM interface
+        arma::vec x_dyn(x.memptr(), N);
+        arma::mat P_dyn(P.memptr(), N, N);
+        initSubModelsIfIMM(x_dyn, P_dyn, is_imm<MotionModel>{});
     }
 
-    // Get state estimate (target-only for AugmentedState, full state otherwise)
-    arma::vec getState() const {
-        return getStateImpl(is_augmented_state<PlatformPolicy>{});
+    // Get state estimate (target-only for AugmentedState, full state otherwise).
+    // Returns by value — for non-augmented case N == N_target, so the subvec
+    // is a copy of the entire vector. For augmented, extracts target portion.
+    StateVec<N_target> getState() const {
+        StateVec<N_target> result;
+        result = x_.subvec(0, N_target - 1);
+        return result;
     }
 
-    // Get state estimate covariance (target-only for AugmentedState, full covariance otherwise)
-    arma::mat getCovariance() const {
-        return getCovarianceImpl(is_augmented_state<PlatformPolicy>{});
+    // Get full state including augmented portion — zero-copy const ref.
+    const StateVec<N>& getFullState() const { return x_; }
+
+    // Get state covariance (full effective covariance, including augmentation).
+    const StateMat<N>& getCovariance() const { return P_; }
+
+    // Get target-only covariance (extracts top-left N_target x N_target block).
+    StateMat<N_target> getTargetCovariance() const {
+        StateMat<N_target> result;
+        result = P_.submat(0, 0, N_target - 1, N_target - 1);
+        return result;
     }
 
-    // Get sensor state (only for AugmentedState)
+    // Get sensor state (only meaningful for AugmentedState)
     arma::vec getSensorState() const {
         return getSensorStateImpl(is_augmented_state<PlatformPolicy>{});
     }
 
-    // Get sensor covariance (only for AugmentedState)
+    // Get sensor covariance (only meaningful for AugmentedState)
     arma::mat getSensorCovariance() const {
         return getSensorCovarianceImpl(is_augmented_state<PlatformPolicy>{});
     }
 
-    // Get innovation from last update (zero if no update yet)
-    const arma::vec& getInnovation() const { return innovation_; }
+    // -----------------------------------------------------------------------
+    // Innovation access — zero-copy const refs
+    // -----------------------------------------------------------------------
 
-    // Get innovation covariance from last update
-    const arma::mat& getInnovationCovariance() const { return S_; }
+    const MeasVec<Nz>& getInnovation() const { return innovation_; }
+    const MeasMat<Nz>& getInnovationCovariance() const { return S_; }
 
-    // Get innovation distance (Mahalanobis distance squared) from last update
+    // Innovation distance (Mahalanobis distance squared) from last update.
+    // Uses fixed types directly — arma::solve works with arma::fixed,
+    // avoiding heap-allocated copies (fix: opus-1/opus-2 quality reviews).
     double getInnovationDistance() const {
-        if (innovation_.n_rows == 0) return 0.0;
-        arma::vec d = arma::solve(S_, innovation_);
+        MeasVec<Nz> d = arma::solve(S_, innovation_);
         return arma::dot(innovation_, d);
     }
 
+    // -----------------------------------------------------------------------
+    // Predict
+    // -----------------------------------------------------------------------
+
     // Predict with default platform (NonePlatform)
     void predict(double dt) {
+        currentTime_ += dt;
         static_cast<Derived*>(this)->predictImpl(dt, PlatformPolicy{});
     }
 
     // Predict with specified platform
     template <typename Platform>
     void predict(double dt, const Platform& platform) {
+        currentTime_ += dt;
         static_cast<Derived*>(this)->predictImpl(dt, platform);
     }
 
-    // Update with specified platform
+    // -----------------------------------------------------------------------
+    // Update — platform required (no platform-less overload)
+    // -----------------------------------------------------------------------
+
     template <typename Platform>
-    void update(const arma::vec& z, const arma::mat& R, const Platform& platform) {
+    void update(const MeasVec<Nz>& z, const MeasMat<Nz>& R,
+                const Platform& platform) {
         static_cast<Derived*>(this)->updateImpl(z, R, platform);
     }
 
-    // Update with default platform (TruthPlatform at origin)
-    void update(const arma::vec& z, const arma::mat& R) {
-        TruthPlatform platform({0.0, 0.0, 0.0});
-        static_cast<Derived*>(this)->updateImpl(z, R, platform);
-    }
+    // -----------------------------------------------------------------------
+    // Gating
+    // -----------------------------------------------------------------------
 
-    // Gate measurement: returns d² (Mahalanobis distance squared)
+    // Gate measurement: returns d^2 (Mahalanobis distance squared).
+    // Uses P_ and R directly — Armadillo handles fixed x dynamic products
+    // without heap-allocated copies (fix: opus-2 spec review).
     template <typename Platform>
-    double gate(const arma::vec& z, const arma::mat& R, const Platform& platform) {
-        arma::mat H = measModel_.template H<MotionModel>(x_, platform);
-        arma::vec z_pred = measModel_.template h<MotionModel>(x_, platform);
-        arma::vec innov = z - z_pred;
-        auto isAngle = measModel_.isAngularComponent();
-        for (size_t i = 0; i < isAngle.size(); ++i) {
-            if (isAngle[i]) {
-                innov(i) = AngleWrap<double>(z(i)) - AngleWrap<double>(z_pred(i));
-            }
-        }
-        arma::mat S = H * P_ * H.t() + R;
+    double gate(const MeasVec<Nz>& z, const MeasMat<Nz>& R,
+                const Platform& platform) {
+        auto H = measModel_.template H<MotionModel>(x_, platform);
+        MeasVec<Nz> z_pred = measModel_.template h<MotionModel>(x_, platform);
+        MeasVec<Nz> innov = z - z_pred;
+        wrapInnovation(innov, z, z_pred);
+
+        MeasMat<Nz> S = H * P_ * H.t() + R;
         return arma::dot(innov, arma::solve(S, innov));
     }
 
     // Gated update: calls updateImpl only if measurement passes gate
     template <typename Platform>
-    bool gatedUpdate(const arma::vec& z, const arma::mat& R,
+    bool gatedUpdate(const MeasVec<Nz>& z, const MeasMat<Nz>& R,
                      const Platform& platform, double threshold) {
         double d2 = gate(z, R, platform);
         if (d2 < threshold) {
@@ -176,28 +223,34 @@ public:
         return false;
     }
 
-    // Get model probabilities (for IMM motion models only)
+    // -----------------------------------------------------------------------
+    // Model probabilities (IMM only)
+    // -----------------------------------------------------------------------
+
     arma::vec getModelProbabilities() const {
         return getModelProbabilitiesImpl(is_imm<MotionModel>{});
     }
 
-    // Get track history for smoothing (spec:L462-465)
-    // Returns empty when enableSmoothing=false
-    // Forces deep copy of all history points to avoid Armadillo copy-on-write issues
+    // -----------------------------------------------------------------------
+    // Track history for smoothing
+    // -----------------------------------------------------------------------
+
+    // Returns deep copy of all history points.
+    // Uses memptr constructors for explicit deep copy — the documented way
+    // to break Armadillo COW semantics (fix: multiple quality reviews).
     TrackHistory getTrackHistory() const {
         TrackHistory copy;
         copy.points.reserve(history_.points.size());
         for (const auto& pt : history_.points) {
             TrackPoint deep_pt;
             deep_pt.timestamp = pt.timestamp;
-            // Force deep copies of Armadillo matrices/vectors by using + 0.0
-            // This forces evaluation and breaks Armadillo's copy-on-write semantics
-            deep_pt.x_filtered = pt.x_filtered + 0.0;
-            deep_pt.P_filtered = pt.P_filtered + 0.0;
-            deep_pt.x_predicted = pt.x_predicted + 0.0;
-            deep_pt.P_predicted = pt.P_predicted + 0.0;
-            deep_pt.F = pt.F + 0.0;
-            deep_pt.P_cross = pt.P_cross + 0.0;
+            // Force deep copies via memptr constructors to break Armadillo COW
+            deep_pt.x_filtered = arma::vec(pt.x_filtered.memptr(), pt.x_filtered.n_elem);
+            deep_pt.P_filtered = arma::mat(pt.P_filtered.memptr(), pt.P_filtered.n_rows, pt.P_filtered.n_cols);
+            deep_pt.x_predicted = arma::vec(pt.x_predicted.memptr(), pt.x_predicted.n_elem);
+            deep_pt.P_predicted = arma::mat(pt.P_predicted.memptr(), pt.P_predicted.n_rows, pt.P_predicted.n_cols);
+            deep_pt.F = arma::mat(pt.F.memptr(), pt.F.n_rows, pt.F.n_cols);
+            deep_pt.P_cross = arma::mat(pt.P_cross.memptr(), pt.P_cross.n_rows, pt.P_cross.n_cols);
             deep_pt.hasJacobian = pt.hasJacobian;
             deep_pt.hasCrossCovariance = pt.hasCrossCovariance;
             copy.push_back(deep_pt);
@@ -205,31 +258,35 @@ public:
         return copy;
     }
 
-    // Describe the configuration: filter type and parameters (spec:L844-852)
+    // -----------------------------------------------------------------------
+    // Configuration description
+    // -----------------------------------------------------------------------
+
     std::string describeConfig() const {
         std::string result;
 
-        // Get filter type name using typeid
         std::string filterName = typeid(Derived).name();
-        // Demangle if available (GCC/Clang)
         #ifdef __GNUG__
         int status;
-        char* demangled = abi::__cxa_demangle(filterName.c_str(), nullptr, nullptr, &status);
+        // Wrap in unique_ptr so free() is called even if std::string throws
+        // (fix: sonnet-1 quality review — potential memory leak).
+        std::unique_ptr<char, decltype(&free)> demangled_ptr(
+            abi::__cxa_demangle(filterName.c_str(), nullptr, nullptr, &status),
+            free);
         if (status == 0) {
-            filterName = std::string(demangled);
-            free(demangled);
+            filterName = std::string(demangled_ptr.get());
         }
         #endif
 
         result = filterName;
 
-        // Add key parameters
         if (initialized_) {
             result += " initialized=true";
         } else {
             result += " initialized=false";
         }
 
+        // N and Nz are compile-time constants; n_rows confirms
         result += " stateSize=" + std::to_string(x_.n_rows);
         result += " measSize=" + std::to_string(innovation_.n_rows);
         result += " traceP=" + std::to_string(arma::trace(P_));
@@ -238,90 +295,150 @@ public:
     }
 
 protected:
-    arma::vec x_;          // State estimate
-    arma::mat P_;          // State covariance
-    arma::vec innovation_; // Innovation from last update
-    arma::mat S_;          // Innovation covariance from last update
+    // -----------------------------------------------------------------------
+    // Fixed-size state members — zero heap allocation
+    // -----------------------------------------------------------------------
+    StateVec<N> x_;             // State estimate
+    StateMat<N> P_;             // State covariance
+    MeasVec<Nz> innovation_;    // Innovation from last update
+    MeasMat<Nz> S_;             // Innovation covariance from last update
+    StateMat<N> I_N_;           // Identity matrix, set once in constructor
     bool initialized_ = false;
+    double currentTime_ = 0.0;  // Incremented by dt in predict()
 
-    TrackHistory history_;  // Track history for smoothing (stored when enableSmoothing=true)
+    // Smoothing support
+    bool enableSmoothing_ = false;
+    TrackHistory history_;      // std::vector — dynamic, single alloc OK
 
     MotionModel motionModel_;
     MeasurementModel measModel_;
 
-    // Protected default constructor
-    FilterBase() : innovation_(arma::zeros(kMeasDim)), S_(arma::zeros(kMeasDim, kMeasDim)) {}
+    // -----------------------------------------------------------------------
+    // Constructors
+    // -----------------------------------------------------------------------
 
-    // Constructor for Derived classes
-    FilterBase(const MotionModel& motion_model, const MeasurementModel& meas_model)
-        : innovation_(arma::zeros(kMeasDim)), S_(arma::zeros(kMeasDim, kMeasDim)),
-          motionModel_(motion_model), measModel_(meas_model) {}
-
-    // Enforce symmetry: P_ = (P_ + P_.t()) / 2
-    void enforceSymmetry(arma::mat& P) {
-        P = (P + P.t()) / 2.0;
+    FilterBase() {
+        innovation_.zeros();
+        S_.zeros();
+        x_.zeros();
+        P_.zeros();
+        I_N_.eye();
     }
 
-    // Helper: initSubModels for IMM motion models — distribute common state to sub-models
-    // Protected so derived filters (EKF) can call it from their setState overrides
-    void initSubModelsIfIMM(const arma::vec& x, const arma::mat& P, std::true_type) {
+    FilterBase(const MotionModel& motion_model, const MeasurementModel& meas_model)
+        : motionModel_(motion_model), measModel_(meas_model) {
+        innovation_.zeros();
+        S_.zeros();
+        x_.zeros();
+        P_.zeros();
+        I_N_.eye();
+    }
+
+    // -----------------------------------------------------------------------
+    // Helpers — extracted from per-filter duplication
+    // -----------------------------------------------------------------------
+
+    // Wrap angular innovation components in-place.
+    // Replaces 15-20 duplicated angle-wrapping loops across all filters.
+    //
+    // CONTRACT: The caller must pre-fill innov = z - z_pred before calling.
+    // This method only overwrites the angular components; non-angular
+    // components remain as the caller set them (fix: opus-1 quality review).
+    void wrapInnovation(MeasVec<Nz>& innov, const MeasVec<Nz>& z,
+                        const MeasVec<Nz>& z_pred) {
+        auto isAngle = measModel_.isAngularComponent();
+        for (arma::uword i = 0; i < Nz; ++i) {
+            if (isAngle[i]) {
+                innov(i) = AngleWrap<double>(z(i)) - AngleWrap<double>(z_pred(i));
+            }
+        }
+    }
+
+    // Store a predict-phase track point for smoothing.
+    // Converts fixed -> dynamic for type-erased TrackHistory storage.
+    // FMat is either StateMat<N> (Jacobian F) or some cross-covariance matrix.
+    template <typename FMat>
+    void storePredictPoint(const StateVec<N>& x_pre, const StateMat<N>& P_pre,
+                           const FMat& F_or_Pcross, bool isJacobian) {
+        if (!enableSmoothing_) return;
+        TrackPoint pt;
+        pt.timestamp = currentTime_;
+        // Convert fixed -> dynamic for type-erased storage
+        pt.x_filtered = arma::vec(x_pre.memptr(), N);
+        pt.P_filtered = arma::mat(P_pre.memptr(), N, N);
+        pt.x_predicted = arma::vec(x_.memptr(), N);
+        pt.P_predicted = arma::mat(P_.memptr(), N, N);
+        if (isJacobian) {
+            pt.F = arma::mat(F_or_Pcross.memptr(),
+                             F_or_Pcross.n_rows, F_or_Pcross.n_cols);
+            pt.hasJacobian = true;
+        } else {
+            pt.P_cross = arma::mat(F_or_Pcross.memptr(),
+                                   F_or_Pcross.n_rows, F_or_Pcross.n_cols);
+            pt.hasCrossCovariance = true;
+        }
+        history_.push_back(pt);
+    }
+
+    // Update the most recent track point with post-update filtered state.
+    void storeUpdatePoint() {
+        if (!enableSmoothing_ || history_.empty()) return;
+        auto& pt = history_[history_.size() - 1];
+        pt.x_filtered = arma::vec(x_.memptr(), N);
+        pt.P_filtered = arma::mat(P_.memptr(), N, N);
+        pt.timestamp = currentTime_;
+    }
+
+    // Enforce symmetry of a covariance matrix.
+    // Uses averaging of both triangles: (P + P') / 2
+    // This is more numerically correct than arma::symmatu/symmatl, which
+    // copies one triangle to the other and discards floating-point drift
+    // in the overwritten triangle. Averaging preserves information from both.
+    void enforceSymmetry(StateMat<N>& P) {
+        P = 0.5 * (P + P.t());
+    }
+
+    // -----------------------------------------------------------------------
+    // IMM sub-model initialization dispatch
+    // -----------------------------------------------------------------------
+
+    void initSubModelsIfIMM(const arma::vec& x, const arma::mat& P,
+                            std::true_type) {
         motionModel_.initSubModels(x, P);
     }
 
-    // Helper: initSubModels for non-IMM motion models — no-op
-    void initSubModelsIfIMM(const arma::vec& /*x*/, const arma::mat& /*P*/, std::false_type) {}
+    void initSubModelsIfIMM(const arma::vec& /*x*/, const arma::mat& /*P*/,
+                            std::false_type) {}
 
 private:
-    // Helper: getModelProbabilities implementation for IMM motion models
+    // -----------------------------------------------------------------------
+    // Private implementation helpers
+    // -----------------------------------------------------------------------
+
     arma::vec getModelProbabilitiesImpl(std::true_type) const {
         return motionModel_.getModelProbabilities();
     }
 
-    // Helper: getModelProbabilities implementation for non-IMM motion models (returns empty vector)
     arma::vec getModelProbabilitiesImpl(std::false_type) const {
-        return arma::vec();  // Not an IMM; return empty vector
+        return arma::vec();
     }
 
-    // Helper: getState implementation for AugmentedState (returns target-only portion)
-    arma::vec getStateImpl(std::true_type) const {
-        return x_.subvec(0, kStateDim - 1);
-    }
-
-    // Helper: getState implementation for non-AugmentedState and ConsideredState (returns full state)
-    arma::vec getStateImpl(std::false_type) const {
-        return x_;
-    }
-
-    // Helper: getCovariance implementation for AugmentedState (returns target-only portion)
-    arma::mat getCovarianceImpl(std::true_type) const {
-        return P_.submat(0, 0, kStateDim - 1, kStateDim - 1);
-    }
-
-    // Helper: getCovariance implementation for non-AugmentedState and ConsideredState (returns full covariance)
-    arma::mat getCovarianceImpl(std::false_type) const {
-        return P_;
-    }
-
-    // Helper: getSensorState implementation for AugmentedState
+    // Sensor state extraction (AugmentedState only)
     arma::vec getSensorStateImpl(std::true_type) const {
         const int augDim = PlatformPolicy::kAugDim;
-        return x_.subvec(kStateDim, kStateDim + augDim - 1);
+        return arma::vec(x_.subvec(N_target, N_target +
+                         static_cast<arma::uword>(augDim) - 1));
     }
 
-    // Helper: getSensorState implementation for non-AugmentedState (returns empty vector)
     arma::vec getSensorStateImpl(std::false_type) const {
         return arma::vec();
     }
 
-    // Helper: getSensorCovariance implementation for AugmentedState
+    // Sensor covariance extraction (AugmentedState only)
     arma::mat getSensorCovarianceImpl(std::true_type) const {
-        const arma::uword n = kStateDim;
-        const arma::uword total = P_.n_rows;
-        if (total <= n) return arma::mat();
-        return P_.submat(n, n, total-1, total-1);
+        return arma::mat(P_.submat(N_target, N_target, N - 1, N - 1));
     }
 
-    // Helper: getSensorCovariance implementation for non-AugmentedState (returns empty matrix)
     arma::mat getSensorCovarianceImpl(std::false_type) const {
         return arma::mat();
     }
