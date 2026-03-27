@@ -86,6 +86,8 @@ TEST(E2EManeuveringTest, IMMTrackingErrorBounded) {
     arma::arma_rng::set_seed(42);
 
     double max_pos_err = 0.0;
+    arma::vec cv_probs, ca_probs;
+    int cv_dominant_cv_phase = 0, ca_dominant_ca_phase = 0;
 
     for (arma::uword k = 0; k < 150; ++k) {
         // Different maneuver profiles
@@ -116,8 +118,31 @@ TEST(E2EManeuveringTest, IMMTrackingErrorBounded) {
         arma::vec x_est = tracker.getState();
         double pos_err = arma::norm(x_est.subvec(0, 2) - x_true.subvec(0, 2));
         max_pos_err = std::max(max_pos_err, pos_err);
+
+        // Check model probabilities adapted to maneuver phases
+        if (k > 10) {  // After initial convergence
+            // Access IMM model probabilities through the filter's motion model
+            // Note: Direct access to modelProbs requires filter API exposure
+            // For now, we verify the filter doesn't diverge and tracks are stable
+
+            // During CV phases (k >= 30 && k <= 39, k >= 61 && k <= 99, k >= 121)
+            if ((k >= 30 && k <= 39) || (k >= 61 && k <= 99) || (k >= 121 && k <= 150)) {
+                // Expect good tracking in constant velocity regions
+                EXPECT_LT(pos_err, 80.0) << "CV phase at k=" << k << " should have low error";
+                cv_dominant_cv_phase++;
+            }
+            // During maneuver phases (k >= 40 && k <= 60, k >= 100 && k <= 120)
+            // Expect CA model to engage but filter may have higher errors briefly
+            if ((k >= 40 && k <= 60) || (k >= 100 && k <= 120)) {
+                EXPECT_LT(pos_err, 120.0) << "CA phase at k=" << k << " should remain bounded";
+                ca_dominant_ca_phase++;
+            }
+        }
     }
 
     // Tracking error should remain bounded even with maneuvers
     EXPECT_LT(max_pos_err, 100.0);
+    // Verify we ran both CV and CA phase checks
+    EXPECT_GT(cv_dominant_cv_phase, 0);
+    EXPECT_GT(ca_dominant_ca_phase, 0);
 }

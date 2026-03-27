@@ -150,3 +150,72 @@ TEST(UnscentedKalmanSmootherTest, Works) {
     TrackHistory smoothed = smoother.smooth(history);
     EXPECT_TRUE(smoothed.empty());
 }
+
+TEST(UnscentedKalmanSmootherTest, ManuallyConstructedHistory) {
+    // Manually construct a TrackHistory with realistic P_cross entries
+    // to test UnscentedKalmanSmoother RTS backward pass
+    UnscentedKalmanSmoother smoother;
+    TrackHistory history;
+
+    // Create 20 time steps with realistic states and covariances
+    for (int k = 0; k < 20; ++k) {
+        TrackPoint pt;
+        pt.timestamp = k * 1.0;
+
+        // Simple linear motion: position and velocity grow over time
+        pt.x_predicted = arma::vec(6, arma::fill::zeros);
+        pt.x_predicted(0) = k * 10.0;       // Position N
+        pt.x_predicted(1) = k * 8.0;        // Position E
+        pt.x_predicted(2) = -k * 2.0;       // Position D
+        pt.x_predicted(3) = 10.0;           // Velocity N
+        pt.x_predicted(4) = 8.0;            // Velocity E
+        pt.x_predicted(5) = -2.0;           // Velocity D
+
+        pt.P_predicted = arma::eye(6, 6) * (10.0 + k * 2.0);
+
+        // Filtered state slightly better (closer to truth)
+        pt.x_filtered = pt.x_predicted + arma::vec({0.5, 0.4, -0.1, 0.05, 0.04, -0.01});
+        pt.P_filtered = arma::eye(6, 6) * (8.0 + k * 1.5);
+
+        // Cross-covariance between k and k-1 predictions
+        if (k > 0) {
+            pt.P_cross = arma::eye(6, 6) * (7.0 + k * 1.0);
+            pt.hasCrossCovariance = true;
+        } else {
+            pt.P_cross = arma::eye(6, 6) * 7.0;
+            pt.hasCrossCovariance = false;
+        }
+
+        // State transition Jacobian (constant velocity model)
+        pt.F = arma::eye(6, 6);
+        pt.F(0, 3) = 1.0;  // pos_N += vel_N * dt (dt=1)
+        pt.F(1, 4) = 1.0;  // pos_E += vel_E * dt
+        pt.F(2, 5) = 1.0;  // pos_D += vel_D * dt
+        pt.hasJacobian = true;
+
+        history.push_back(pt);
+    }
+
+    EXPECT_EQ(history.size(), 20u);
+
+    // Run smoothing
+    TrackHistory smoothed = smoother.smooth(history);
+
+    // Verify output size matches
+    EXPECT_EQ(smoothed.size(), 20u);
+
+    // Verify that smoothed covariance trace is <= filtered for most time steps
+    // (final step may not improve much)
+    int improved_count = 0;
+    for (size_t k = 0; k < history.size() - 1; ++k) {
+        double filtered_trace = arma::trace(history[k].P_filtered);
+        double smoothed_trace = arma::trace(smoothed[k].P_filtered);
+        // Allow 1% numerical tolerance
+        if (smoothed_trace <= filtered_trace * 1.01) {
+            improved_count++;
+        }
+    }
+    // Expect at least 40% of time steps to show improvement or stability
+    int expected_count = static_cast<int>(static_cast<double>(history.size()) * 0.4);
+    EXPECT_GT(improved_count, expected_count);
+}

@@ -5,6 +5,7 @@
 #include <stt/filters/extended_kalman_filter.hpp>
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/models/measurement/azimuth_elevation_range.hpp>
+#include <stt/models/measurement/cartesian_position.hpp>
 #include <stt/frames/ecef.hpp>
 #include <stt/frames/ned.hpp>
 #include <stt/frames/enu.hpp>
@@ -101,4 +102,60 @@ TEST(E2EAllFramesTest, VariantBasePositions) {
     }
 
     EXPECT_TRUE(tracker.getState().is_finite());
+}
+
+// E2E test in ECEF frame with CartesianPosition (AzElRange not yet implemented for ECEF in Stage 5)
+TEST(E2EAllFramesTest, ECEFFrameCartesian) {
+    EKFParams<ConstantVelocity3D<>> params;
+    params.q = 0.5;
+
+    EKF<ConstantVelocity3D<>, CartesianPosition<ECEF>> tracker(params);
+
+    arma::vec x_true = {1000, 500, -100, 20, 10, 2};
+    tracker.setState(x_true + arma::randn(6) * 50.0, arma::eye(6, 6) * 200.0);
+
+    TruthPlatform platform({0, 0, 0});
+    arma::mat R = arma::eye(3, 3) * 10.0;
+    arma::arma_rng::set_seed(42);
+
+    for (arma::uword k = 0; k < 50; ++k) {
+        x_true.subvec(0, 2) += x_true.subvec(3, 5) * 0.1;
+
+        arma::vec z = x_true.subvec(0, 2) + arma::randn(3) * std::sqrt(10.0);
+
+        tracker.predict(0.1);
+        tracker.update(z, R, platform);
+    }
+
+    arma::vec x_est = tracker.getState();
+    double pos_err = arma::norm(x_est.subvec(0, 2) - x_true.subvec(0, 2));
+    EXPECT_LT(pos_err, 60.0);
+}
+
+// E2E test in ENU frame with CartesianPosition (AzElRange not yet implemented for ENU in Stage 5)
+TEST(E2EAllFramesTest, ENUFrameCartesian) {
+    EKFParams<ConstantVelocity3D<>> params;
+    params.q = 0.5;
+
+    EKF<ConstantVelocity3D<>, CartesianPosition<ENU>> tracker(params);
+
+    arma::vec x_true = {1000, 500, -100, 20, 10, 2};
+    tracker.setState(x_true + arma::randn(6) * 50.0, arma::eye(6, 6) * 200.0);
+
+    TruthPlatform platform({0, 0, 0});
+    arma::mat R = arma::eye(3, 3) * 10.0;
+    arma::arma_rng::set_seed(42);
+
+    for (arma::uword k = 0; k < 50; ++k) {
+        x_true.subvec(0, 2) += x_true.subvec(3, 5) * 0.1;
+
+        arma::vec z = x_true.subvec(0, 2) + arma::randn(3) * std::sqrt(10.0);
+
+        tracker.predict(0.1);
+        tracker.update(z, R, platform);
+    }
+
+    arma::vec x_est = tracker.getState();
+    double pos_err = arma::norm(x_est.subvec(0, 2) - x_true.subvec(0, 2));
+    EXPECT_LT(pos_err, 60.0);
 }
