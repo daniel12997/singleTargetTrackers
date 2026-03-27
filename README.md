@@ -179,6 +179,16 @@ pf_params.numParticles = 500;
 PF<ConstantTurnRate3D<>, Range<NED>> pf(pf_params);
 ```
 
+## Known Limitations
+
+- **PDAF and OOSM only work with EKF** — UKF/CKF/KF specializations not yet implemented
+- **Angular measurement models only support NED frame** — ENU, ECEF, FSD, and Sensor frames are stubbed but blocked by `static_assert`
+- **Not thread-safe** — `mutable` cached state in CTRV and AngleSpaceState motion models
+- **No 2D motion models** — all motion models are 3D only
+- **AugmentedState/MeasNoiseProp silently ignored by non-EKF filters** — only EKF implements these platform policies correctly
+
+See [BACKLOG.md](BACKLOG.md) for the full list of known issues and planned improvements.
+
 ## Algorithm References
 
 - Bar-Shalom, Y., Li, X.R., & Kirubarajan, T. (2001). *Estimation with Applications to Tracking and Navigation*. Wiley.
