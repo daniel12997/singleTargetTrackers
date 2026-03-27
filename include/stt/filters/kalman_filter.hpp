@@ -6,6 +6,9 @@
 // Implements standard KF equations: F*x, F*P*F' + Q (predict),
 // and Joseph form covariance update for numerical stability.
 //
+// All workspace matrices are pre-allocated as fixed-size members — zero heap
+// allocation on the predict/update hot path.
+//
 // References:
 //   Kalman (1960) "A New Approach to Linear Filtering and Prediction Problems" (spec:L1052)
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
@@ -18,6 +21,7 @@
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
 #pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #include <armadillo>
 #pragma GCC diagnostic pop
 
@@ -53,94 +57,72 @@ private:
                    MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 
-    bool enableSmoothing_ = false;  // Whether to store track history for smoothing
+    // Pre-allocated workspace — zero heap allocation on hot path
+    StateMat<Base::N> F_ws_;
+    StateMat<Base::N> Q_ws_;
+    ObsMat<Base::Nz, Base::N> H_ws_;
+    GainMat<Base::N, Base::Nz> K_ws_;
+    StateMat<Base::N> P_temp_ws_;
+    MeasMat<Base::Nz> S_ws_;
+    MeasVec<Base::Nz> z_pred_ws_;
 
 public:
     // Constructor from KFParams
     explicit KalmanFilter(const KFParams<MotionModel>& params)
-        : Base(static_cast<const MotionModel&>(params), MeasurementModel()),
-          enableSmoothing_(params.enableSmoothing) {}
+        : Base(static_cast<const MotionModel&>(params), MeasurementModel()) {
+        Base::enableSmoothing_ = params.enableSmoothing;
+    }
+
+    // Expose inherited platform update from FilterBase
+    using Base::update;
+
+    // Convenience update without explicit platform (uses default NonePlatform)
+    void update(const MeasVec<Base::Nz>& z, const MeasMat<Base::Nz>& R) {
+        updateImpl(z, R, NonePlatform{});
+    }
 
 private:
     // Predict step: x = F*x, P = F*P*F' + Q
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
-        // Compute state transition matrix
-        arma::mat F = this->motionModel_.F(this->x_, dt);
+        StateVec<Base::N> x_pre = Base::x_;
+        StateMat<Base::N> P_pre = Base::P_;
 
-        // Store pre-predict state/covariance (filtered)
-        arma::vec x_filtered_prev = this->x_;
-        arma::mat P_filtered_prev = this->P_;
+        F_ws_ = Base::motionModel_.F(Base::x_, dt);
+        Q_ws_ = Base::motionModel_.Q(dt);
 
-        // Predict state: x = F*x
-        this->x_ = F * this->x_;
+        Base::x_ = F_ws_ * Base::x_;
+        Base::P_ = F_ws_ * Base::P_ * F_ws_.t() + Q_ws_;
+        Base::enforceSymmetry(Base::P_);
 
-        // Compute process noise covariance
-        arma::mat Q = this->motionModel_.Q(dt);
-
-        // Predict covariance: P = F*P*F' + Q
-        this->P_ = F * this->P_ * F.t() + Q;
-
-        // Enforce symmetry
-        this->enforceSymmetry(this->P_);
-
-        // Store track point for smoothing (spec:L462-470)
-        // Point contains: filtered (pre-predict), predicted (post-predict), and transition F
-        if (enableSmoothing_) {
-            TrackPoint pt;
-            pt.timestamp = 0.0;  // Placeholder; typically set by caller or filter-specific logic
-            pt.x_filtered = x_filtered_prev;
-            pt.P_filtered = P_filtered_prev;
-            pt.x_predicted = this->x_;
-            pt.P_predicted = this->P_;
-            pt.F = F;
-            pt.hasJacobian = true;
-            this->history_.push_back(pt);
-        }
+        Base::storePredictPoint(x_pre, P_pre, F_ws_, true);
     }
 
     // Update step: innovation, Kalman gain, state, Joseph form covariance
     template <typename Platform>
-    void updateImpl(const arma::vec& z, const arma::mat& R, const Platform& platform) {
-        // Measurement function and matrix
-        arma::vec z_pred = this->measModel_.template h<MotionModel>(this->x_, platform);
-        arma::mat H = this->measModel_.template H<MotionModel>(this->x_, platform);
+    void updateImpl(const MeasVec<Base::Nz>& z, const MeasMat<Base::Nz>& R,
+                    const Platform& platform) {
+        H_ws_ = Base::measModel_.template H<MotionModel>(Base::x_, platform);
+        z_pred_ws_ = Base::measModel_.template h<MotionModel>(Base::x_, platform);
 
-        // Innovation with angle wrapping
-        this->innovation_ = z - z_pred;
-        auto isAngle = this->measModel_.isAngularComponent();
-        for (size_t i = 0; i < isAngle.size(); ++i) {
-            if (isAngle[i]) {
-                this->innovation_(static_cast<arma::uword>(i)) =
-                    AngleWrap<double>(z(static_cast<arma::uword>(i))) -
-                    AngleWrap<double>(z_pred(static_cast<arma::uword>(i)));
-            }
-        }
+        Base::innovation_ = z - z_pred_ws_;
+        Base::wrapInnovation(Base::innovation_, z, z_pred_ws_);
 
-        // Innovation covariance: S = H*P*H' + R
-        this->S_ = H * this->P_ * H.t() + R;
+        S_ws_ = H_ws_ * Base::P_ * H_ws_.t() + R;
+        Base::S_ = S_ws_;
 
-        // Kalman gain: K = P*H' * inv(S)
-        // Using arma::solve for numerical stability
-        arma::mat K = arma::solve(this->S_, H * this->P_).t();
+        // Kalman gain via solve for numerical stability: K = P*H' * S^{-1}
+        // solve(S, H*P) gives S^{-1}*(H*P); transpose to get K = (H*P)'*S^{-T}
+        K_ws_ = arma::solve(S_ws_, H_ws_ * Base::P_).t();
 
-        // Update state: x = x + K*innovation
-        this->x_ = this->x_ + K * this->innovation_;
+        Base::x_ += K_ws_ * Base::innovation_;
 
-        // Joseph form covariance update for numerical stability:
-        // P = (I - K*H)*P*(I - K*H)' + K*R*K'
-        arma::uword n = this->x_.n_rows;
-        arma::mat I_KH = arma::eye(n, n) - K * H;
-        arma::mat P_joseph = I_KH * this->P_ * I_KH.t() + K * R * K.t();
+        // Joseph form: P = (I - K*H)*P*(I - K*H)' + K*R*K'
+        P_temp_ws_ = Base::I_N_ - K_ws_ * H_ws_;
+        Base::P_ = P_temp_ws_ * Base::P_ * P_temp_ws_.t() + K_ws_ * R * K_ws_.t();
+        Base::enforceSymmetry(Base::P_);
 
-        this->P_ = P_joseph;
-        this->enforceSymmetry(this->P_);
-
-        // Update the last stored track point with filtered estimate (spec:L462-470)
-        if (enableSmoothing_ && !this->history_.empty()) {
-            this->history_.points.back().x_filtered = this->x_;
-            this->history_.points.back().P_filtered = this->P_;
-        }
+        Base::storeUpdatePoint();
     }
 };
 

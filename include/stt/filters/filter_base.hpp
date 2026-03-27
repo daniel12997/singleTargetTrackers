@@ -160,10 +160,14 @@ public:
     // Innovation distance (Mahalanobis distance squared) from last update.
     // Uses fixed types directly — arma::solve works with arma::fixed,
     // avoiding heap-allocated copies (fix: opus-1/opus-2 quality reviews).
+    // GCC false-positive maybe-uninitialized for arma::fixed types at -O3.
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
     double getInnovationDistance() const {
         MeasVec<Nz> d = arma::solve(S_, innovation_);
         return arma::dot(innovation_, d);
     }
+    #pragma GCC diagnostic pop
 
     // -----------------------------------------------------------------------
     // Predict
