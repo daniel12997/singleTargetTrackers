@@ -6,7 +6,7 @@
 // Implements RMSE, NEES, ANEES, track loss rate, and PCRLB (spec:L875-898).
 //
 // PCRLB (Posterior Cramer-Rao Lower Bound) computed via recursive covariance-form
-// from Tichavsky et al. (1998), avoiding information matrix inversion (spec:L888-893).
+// from Tichavsky, P., Muravchik, C. H., and Nehorai, A. (1998). "Posterior Cramer-Rao Bounds for Discrete-Time Nonlinear Filtering." IEEE Trans. Signal Processing, 46(5), 1386-1396. (spec:L888-893).
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"

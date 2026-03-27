@@ -14,7 +14,7 @@
 //
 // References:
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
-//   Bierman & Maybeck (1973) "Stochastic Sequential Estimation" (information filter derivation)
+//   Anderson, B. D. O. and Moore, J. B. (1979). Optimal Filtering. Prentice-Hall. ISBN 978-0-13-638122-8. (information filter formulation, Ch. 7)
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/considered_state.hpp>

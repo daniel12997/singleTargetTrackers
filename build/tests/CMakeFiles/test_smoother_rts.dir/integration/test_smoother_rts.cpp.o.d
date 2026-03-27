@@ -913,6 +913,7 @@ tests/CMakeFiles/test_smoother_rts.dir/integration/test_smoother_rts.cpp.o: \
  /home/parker/repos/singleTargetTrackers/build/_deps/armadillo-build/tmp/include/armadillo_bits/compiler_setup_post.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/smoothers/extended_kalman_smoother.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/utils/angle_wrap.hpp \
+ /home/parker/repos/singleTargetTrackers/include/stt/smoothers/unscented_kalman_smoother.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/filters/kalman_filter.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/filters/filter_base.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/platform/none_platform.hpp \
@@ -923,6 +924,7 @@ tests/CMakeFiles/test_smoother_rts.dir/integration/test_smoother_rts.cpp.o: \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/state_traits.hpp \
  /usr/include/c++/15.2.1/array /usr/include/c++/15.2.1/compare \
  /home/parker/repos/singleTargetTrackers/include/stt/filters/extended_kalman_filter.hpp \
+ /home/parker/repos/singleTargetTrackers/include/stt/filters/unscented_kalman_filter.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/motion/constant_velocity.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/models/measurement/cartesian_position.hpp \
  /home/parker/repos/singleTargetTrackers/include/stt/frames/ned.hpp \

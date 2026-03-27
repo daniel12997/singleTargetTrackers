@@ -8,7 +8,7 @@
 // using future information (spec:L482-490).
 //
 // References:
-//   Rauch, Tung & Striebel (1965) "The Smoothing of Noisy Data" (spec:L1098)
+//   Rauch, Tung & Striebel (1965) "Maximum Likelihood Estimates of Linear Dynamic Systems." AIAA Journal, 3(8), 1445-1450. (spec:L1098)
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
 
 #include <stt/smoothers/track_history.hpp>

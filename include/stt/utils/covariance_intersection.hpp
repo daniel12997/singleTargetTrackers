@@ -11,8 +11,7 @@
 // positive-semidefinite sense) than both inputs for any actual correlation.
 //
 // References:
-//   Bar-Shalom & Campo (1986) (spec:L1085)
-//   Uhlmann (1996) (spec:L1086)
+//   Julier, S. J. and Uhlmann, J. K. (1997). "A Non-divergent Estimation Algorithm in the Presence of Unknown Correlations." Proc. American Control Conference, 4, 2369-2373.
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"

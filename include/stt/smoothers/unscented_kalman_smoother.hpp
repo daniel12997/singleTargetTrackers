@@ -8,8 +8,7 @@
 // Angular state wrapping as in ExtendedKalmanSmoother (spec:L496-498).
 //
 // References:
-//   Rauch, Tung & Striebel (1965) "The Smoothing of Noisy Data" (spec:L1098)
-//   Sarkka (2008) "Unscented Kalman Filtering for Multiple Target Tracking"
+//   Rauch, Tung & Striebel (1965) "Maximum Likelihood Estimates of Linear Dynamic Systems." AIAA Journal, 3(8), 1445-1450. (spec:L1098)
 
 #include <stt/smoothers/track_history.hpp>
 #include <stt/utils/angle_wrap.hpp>

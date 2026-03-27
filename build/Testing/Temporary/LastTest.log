@@ -1,0 +1,284 @@
+Start testing: Mar 26 20:43 EDT
+----------------------------------------------------------
+12/30 Testing: test_information_filter
+12/30 Test: test_information_filter
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_information_filter"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_information_filter" start time: Mar 26 20:43 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 14 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 14 tests from IKFTest
+[ RUN      ] IKFTest.Construction
+[       OK ] IKFTest.Construction (0 ms)
+[ RUN      ] IKFTest.SetAndGetState
+[       OK ] IKFTest.SetAndGetState (0 ms)
+[ RUN      ] IKFTest.InformationMatrixInitialized
+[       OK ] IKFTest.InformationMatrixInitialized (0 ms)
+[ RUN      ] IKFTest.InformationVectorInitialized
+[       OK ] IKFTest.InformationVectorInitialized (0 ms)
+[ RUN      ] IKFTest.PredictUpdatesState
+[       OK ] IKFTest.PredictUpdatesState (0 ms)
+[ RUN      ] IKFTest.PredictGrowsCovariance
+[       OK ] IKFTest.PredictGrowsCovariance (0 ms)
+[ RUN      ] IKFTest.CovarianceSymmetryAfterPredict
+[       OK ] IKFTest.CovarianceSymmetryAfterPredict (0 ms)
+[ RUN      ] IKFTest.UpdateReducesCovariance
+[       OK ] IKFTest.UpdateReducesCovariance (0 ms)
+[ RUN      ] IKFTest.UpdateCorrects
+[       OK ] IKFTest.UpdateCorrects (0 ms)
+[ RUN      ] IKFTest.MatchesKFSingleSensor
+[       OK ] IKFTest.MatchesKFSingleSensor (0 ms)
+[ RUN      ] IKFTest.MultiSensorFusionAdditive
+[       OK ] IKFTest.MultiSensorFusionAdditive (0 ms)
+[ RUN      ] IKFTest.InnovationStored
+[       OK ] IKFTest.InnovationStored (0 ms)
+[ RUN      ] IKFTest.CovarianceSymmetryAfterUpdate
+[       OK ] IKFTest.CovarianceSymmetryAfterUpdate (0 ms)
+[ RUN      ] IKFTest.StateFiniteAfterManyUpdates
+[       OK ] IKFTest.StateFiniteAfterManyUpdates (1 ms)
+[----------] 14 tests from IKFTest (4 ms total)
+
+[----------] Global test environment tear-down
+[==========] 14 tests from 1 test suite ran. (4 ms total)
+[  PASSED  ] 14 tests.
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"test_information_filter" end time: Mar 26 20:43 EDT
+"test_information_filter" time elapsed: 00:00:00
+----------------------------------------------------------
+
+20/30 Testing: test_oosm
+20/30 Test: test_oosm
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_oosm"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_oosm" start time: Mar 26 20:43 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 4 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 4 tests from OOSMTest
+[ RUN      ] OOSMTest.Construction
+[       OK ] OOSMTest.Construction (0 ms)
+[ RUN      ] OOSMTest.NormalUpdateStillWorks
+[       OK ] OOSMTest.NormalUpdateStillWorks (0 ms)
+[ RUN      ] OOSMTest.LateMessageRetroactive
+[       OK ] OOSMTest.LateMessageRetroactive (0 ms)
+[ RUN      ] OOSMTest.TooOldMessageDiscarded
+[       OK ] OOSMTest.TooOldMessageDiscarded (0 ms)
+[----------] 4 tests from OOSMTest (1 ms total)
+
+[----------] Global test environment tear-down
+[==========] 4 tests from 1 test suite ran. (1 ms total)
+[  PASSED  ] 4 tests.
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_oosm" end time: Mar 26 20:43 EDT
+"test_oosm" time elapsed: 00:00:00
+----------------------------------------------------------
+
+21/30 Testing: test_oosm_delayed
+21/30 Test: test_oosm_delayed
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_oosm_delayed"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_oosm_delayed" start time: Mar 26 20:43 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 2 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 2 tests from OOSMDelayedTest
+[ RUN      ] OOSMDelayedTest.MultipleDelayedMeasurementsCorrect
+[       OK ] OOSMDelayedTest.MultipleDelayedMeasurementsCorrect (1 ms)
+[ RUN      ] OOSMDelayedTest.SubIntervalPredict
+[       OK ] OOSMDelayedTest.SubIntervalPredict (0 ms)
+[----------] 2 tests from OOSMDelayedTest (2 ms total)
+
+[----------] Global test environment tear-down
+[==========] 2 tests from 1 test suite ran. (2 ms total)
+[  PASSED  ] 2 tests.
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_oosm_delayed" end time: Mar 26 20:43 EDT
+"test_oosm_delayed" time elapsed: 00:00:00
+----------------------------------------------------------
+
+23/30 Testing: test_smoothers
+23/30 Test: test_smoothers
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_smoothers"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_smoothers" start time: Mar 26 20:43 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 9 tests from 3 test suites.
+[----------] Global test environment set-up.
+[----------] 4 tests from KalmanSmootherTest
+[ RUN      ] KalmanSmootherTest.EmptyHistory
+[       OK ] KalmanSmootherTest.EmptyHistory (0 ms)
+[ RUN      ] KalmanSmootherTest.SinglePoint
+[       OK ] KalmanSmootherTest.SinglePoint (0 ms)
+[ RUN      ] KalmanSmootherTest.SmoothedBetterThanFiltered
+[       OK ] KalmanSmootherTest.SmoothedBetterThanFiltered (4 ms)
+[ RUN      ] KalmanSmootherTest.SmoothedCovarianceSmaller
+[       OK ] KalmanSmootherTest.SmoothedCovarianceSmaller (2 ms)
+[----------] 4 tests from KalmanSmootherTest (6 ms total)
+
+[----------] 2 tests from ExtendedKalmanSmootherTest
+[ RUN      ] ExtendedKalmanSmootherTest.EmptyHistory
+[       OK ] ExtendedKalmanSmootherTest.EmptyHistory (0 ms)
+[ RUN      ] ExtendedKalmanSmootherTest.Works
+[       OK ] ExtendedKalmanSmootherTest.Works (2 ms)
+[----------] 2 tests from ExtendedKalmanSmootherTest (2 ms total)
+
+[----------] 3 tests from UnscentedKalmanSmootherTest
+[ RUN      ] UnscentedKalmanSmootherTest.EmptyHistory
+[       OK ] UnscentedKalmanSmootherTest.EmptyHistory (0 ms)
+[ RUN      ] UnscentedKalmanSmootherTest.Works
+[       OK ] UnscentedKalmanSmootherTest.Works (0 ms)
+[ RUN      ] UnscentedKalmanSmootherTest.ManuallyConstructedHistory
+[       OK ] UnscentedKalmanSmootherTest.ManuallyConstructedHistory (0 ms)
+[----------] 3 tests from UnscentedKalmanSmootherTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 9 tests from 3 test suites ran. (9 ms total)
+[  PASSED  ] 9 tests.
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"test_smoothers" end time: Mar 26 20:43 EDT
+"test_smoothers" time elapsed: 00:00:00
+----------------------------------------------------------
+
+24/30 Testing: test_smoother_rts
+24/30 Test: test_smoother_rts
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_smoother_rts"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_smoother_rts" start time: Mar 26 20:43 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 3 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 3 tests from SmootherIntegrationTest
+[ RUN      ] SmootherIntegrationTest.KFRTSBackwardPass
+[       OK ] SmootherIntegrationTest.KFRTSBackwardPass (7 ms)
+[ RUN      ] SmootherIntegrationTest.EKFRTSBackwardPass
+[       OK ] SmootherIntegrationTest.EKFRTSBackwardPass (2 ms)
+[ RUN      ] SmootherIntegrationTest.UKFRTSBackwardPass
+[       OK ] SmootherIntegrationTest.UKFRTSBackwardPass (1 ms)
+[----------] 3 tests from SmootherIntegrationTest (11 ms total)
+
+[----------] Global test environment tear-down
+[==========] 3 tests from 1 test suite ran. (11 ms total)
+[  PASSED  ] 3 tests.
+<end of output>
+Test time =   0.03 sec
+----------------------------------------------------------
+Test Passed.
+"test_smoother_rts" end time: Mar 26 20:43 EDT
+"test_smoother_rts" time elapsed: 00:00:00
+----------------------------------------------------------
+
+25/30 Testing: test_covariance_intersection
+25/30 Test: test_covariance_intersection
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_covariance_intersection"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_covariance_intersection" start time: Mar 26 20:43 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 6 tests from 1 test suite.
+[----------] Global test environment set-up.
+[----------] 6 tests from CovarianceIntersectionTest
+[ RUN      ] CovarianceIntersectionTest.EqualInputs
+[       OK ] CovarianceIntersectionTest.EqualInputs (0 ms)
+[ RUN      ] CovarianceIntersectionTest.FusedSmallerThanInputs
+[       OK ] CovarianceIntersectionTest.FusedSmallerThanInputs (0 ms)
+[ RUN      ] CovarianceIntersectionTest.OptimalOmega
+[       OK ] CovarianceIntersectionTest.OptimalOmega (0 ms)
+[ RUN      ] CovarianceIntersectionTest.PositiveDefiniteResult
+[       OK ] CovarianceIntersectionTest.PositiveDefiniteResult (0 ms)
+[ RUN      ] CovarianceIntersectionTest.DifferentCovariances
+[       OK ] CovarianceIntersectionTest.DifferentCovariances (0 ms)
+[ RUN      ] CovarianceIntersectionTest.OmegaBounds
+[       OK ] CovarianceIntersectionTest.OmegaBounds (0 ms)
+[----------] 6 tests from CovarianceIntersectionTest (1 ms total)
+
+[----------] Global test environment tear-down
+[==========] 6 tests from 1 test suite ran. (1 ms total)
+[  PASSED  ] 6 tests.
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_covariance_intersection" end time: Mar 26 20:43 EDT
+"test_covariance_intersection" time elapsed: 00:00:00
+----------------------------------------------------------
+
+26/30 Testing: test_benchmark
+26/30 Test: test_benchmark
+Command: "/home/parker/repos/singleTargetTrackers/build/tests/test_benchmark"
+Directory: /home/parker/repos/singleTargetTrackers/build/tests
+"test_benchmark" start time: Mar 26 20:43 EDT
+Output:
+----------------------------------------------------------
+Running main() from /home/parker/repos/singleTargetTrackers/build/_deps/googletest-src/googletest/src/gtest_main.cc
+[==========] Running 14 tests from 2 test suites.
+[----------] Global test environment set-up.
+[----------] 10 tests from MetricsTest
+[ RUN      ] MetricsTest.ComputeRMSE
+[       OK ] MetricsTest.ComputeRMSE (0 ms)
+[ RUN      ] MetricsTest.ComputeRMSEPerfect
+[       OK ] MetricsTest.ComputeRMSEPerfect (0 ms)
+[ RUN      ] MetricsTest.ComputeNEES
+[       OK ] MetricsTest.ComputeNEES (0 ms)
+[ RUN      ] MetricsTest.ComputeNEESNonZero
+[       OK ] MetricsTest.ComputeNEESNonZero (0 ms)
+[ RUN      ] MetricsTest.NEESConsistency
+[       OK ] MetricsTest.NEESConsistency (0 ms)
+[ RUN      ] MetricsTest.UpdatePCRLB
+[       OK ] MetricsTest.UpdatePCRLB (0 ms)
+[ RUN      ] MetricsTest.ComputeANEES
+[       OK ] MetricsTest.ComputeANEES (0 ms)
+[ RUN      ] MetricsTest.ComputeANEESEmpty
+[       OK ] MetricsTest.ComputeANEESEmpty (0 ms)
+[ RUN      ] MetricsTest.BenchmarkResultsMarkdown
+[       OK ] MetricsTest.BenchmarkResultsMarkdown (0 ms)
+[ RUN      ] MetricsTest.BenchmarkResultsCSV
+[       OK ] MetricsTest.BenchmarkResultsCSV (0 ms)
+[----------] 10 tests from MetricsTest (1 ms total)
+
+[----------] 4 tests from MonteCarloTest
+[ RUN      ] MonteCarloTest.ScenarioGenerationConstantVelocity
+[       OK ] MonteCarloTest.ScenarioGenerationConstantVelocity (0 ms)
+[ RUN      ] MonteCarloTest.ScenarioGenerationManeuvering
+[       OK ] MonteCarloTest.ScenarioGenerationManeuvering (0 ms)
+[ RUN      ] MonteCarloTest.ScenarioGenerationCoordinatedTurn
+[       OK ] MonteCarloTest.ScenarioGenerationCoordinatedTurn (0 ms)
+[ RUN      ] MonteCarloTest.MeasurementGeneration
+[       OK ] MonteCarloTest.MeasurementGeneration (0 ms)
+[----------] 4 tests from MonteCarloTest (0 ms total)
+
+[----------] Global test environment tear-down
+[==========] 14 tests from 2 test suites ran. (1 ms total)
+[  PASSED  ] 14 tests.
+<end of output>
+Test time =   0.02 sec
+----------------------------------------------------------
+Test Passed.
+"test_benchmark" end time: Mar 26 20:43 EDT
+"test_benchmark" time elapsed: 00:00:00
+----------------------------------------------------------
+
+End testing: Mar 26 20:43 EDT
