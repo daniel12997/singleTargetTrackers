@@ -1,7 +1,12 @@
-test_kalman_filter 1 0.026271
-test_ekf 1 0.0226293
+test_kalman_filter 2 0.0132468
+test_ekf 2 0.0116137
 test_sqrt_filters 1 0.0717661
 test_information_filter 1 0.0239293
-test_pdaf 1 0.0228776
+test_pdaf 2 0.0109583
 test_pdaf_clutter 1 0.02787
+test_oosm 1 0.0229576
+test_smoothers 1 0.033615
+test_smoother_rts 1 0.0358232
+test_covariance_intersection 1 0.0217798
+test_benchmark 1 0.0230276
 ---

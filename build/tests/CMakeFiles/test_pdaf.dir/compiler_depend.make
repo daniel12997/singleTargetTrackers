@@ -1031,6 +1031,52 @@ tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o: /home/parker/repos/singleTa
   /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/include/stdint.h \
   /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/include/syslimits.h
 
+tests/test_pdaf: _deps/armadillo-build/libarmadillo.so.14.6.2 \
+  lib/libgtest.a \
+  lib/libgtest_main.a \
+  /usr/lib/Scrt1.o \
+  /usr/lib/crti.o \
+  /usr/lib/crtn.o \
+  /usr/lib/libasan.so \
+  /usr/lib/libasan_preinit.o \
+  /usr/lib/libc.so \
+  /usr/lib/libgcc_s.so \
+  /usr/lib/libgcc_s.so.1 \
+  /usr/lib/libm.so \
+  /usr/lib/libstdc++.so \
+  /usr/lib/libubsan.so \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/crtbeginS.o \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/crtendS.o \
+  /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/libgcc.a \
+  /usr/lib/ld-linux-x86-64.so.2 \
+  /usr/lib/libblas.so \
+  /usr/lib/libc.so.6 \
+  /usr/lib/libc_nonshared.a \
+  /usr/lib/libgfortran.so.5 \
+  /usr/lib/liblapack.so \
+  /usr/lib/libm.so.6 \
+  /usr/lib/libmvec.so.1 \
+  /usr/lib32/libgfortran.so.5 \
+  tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o
+
+
+tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o:
+
+/usr/lib/libblas.so:
+
+/usr/lib/ld-linux-x86-64.so.2:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/crtbeginS.o:
+
+/usr/lib/libstdc++.so:
+
+/usr/lib/libgcc_s.so:
+
+/usr/lib/libasan_preinit.o:
+
+/usr/lib/libasan.so:
+
+/usr/lib/Scrt1.o:
 
 /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/include/stdint.h:
 
@@ -1055,6 +1101,8 @@ tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o: /home/parker/repos/singleTa
 /usr/include/linux/stat.h:
 
 /usr/include/linux/sched/types.h:
+
+/usr/lib/crtn.o:
 
 /usr/include/linux/limits.h:
 
@@ -1366,11 +1414,15 @@ tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o: /home/parker/repos/singleTa
 
 /usr/include/assert.h:
 
+lib/libgtest_main.a:
+
 /usr/include/asm/posix_types.h:
 
 /usr/include/c++/15.2.1/bits/basic_ios.h:
 
 /usr/include/asm/bitsperlong.h:
+
+/usr/lib/libc.so:
 
 /usr/include/c++/15.2.1/bits/basic_string.h:
 
@@ -1504,6 +1556,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/spsolve_factoriser_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/spop_trimat_meat.hpp:
 
+/usr/lib/libgcc_s.so.1:
+
 _deps/armadillo-build/tmp/include/armadillo_bits/spop_trimat_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/spop_symmat_meat.hpp:
@@ -1562,7 +1616,11 @@ _deps/armadillo-build/tmp/include/armadillo_bits/spglue_times_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/spglue_schur_meat.hpp:
 
+/usr/lib/libm.so.6:
+
 _deps/armadillo-build/tmp/include/armadillo_bits/spglue_plus_meat.hpp:
+
+/usr/lib/liblapack.so:
 
 /usr/include/c++/15.2.1/limits:
 
@@ -1608,6 +1666,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/podarray_meat.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/glue_conv_bones.hpp:
 
+/usr/lib/libc_nonshared.a:
+
 _deps/armadillo-build/tmp/include/armadillo_bits/fn_reshape.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/running_stat_vec_meat.hpp:
@@ -1619,6 +1679,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/eop_core_meat.hpp:
 _deps/armadillo-build/tmp/include/armadillo_bits/fn_trunc_exp.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/SizeCube_bones.hpp:
+
+/usr/lib/libc.so.6:
 
 /usr/include/bits/fp-fast.h:
 
@@ -1838,6 +1900,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/op_htrans_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/fn_expmat.hpp:
 
+/usr/lib32/libgfortran.so.5:
+
 _deps/armadillo-build/tmp/include/armadillo_bits/glue_affmul_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/op_clamp_meat.hpp:
@@ -1861,6 +1925,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/SpSubview_col_list_meat.hpp:
 /usr/include/bits/types/struct_itimerspec.h:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/op_logmat_meat.hpp:
+
+/usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/libgcc.a:
 
 /usr/include/c++/15.2.1/string:
 
@@ -2030,6 +2096,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/ProxyCube.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/operator_cube_relational.hpp:
 
+_deps/armadillo-build/libarmadillo.so.14.6.2:
+
 _deps/armadillo-build/tmp/include/armadillo_bits/op_powmat_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/fn_trunc_log.hpp:
@@ -2057,6 +2125,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/fn_sort.hpp:
 _deps/armadillo-build/tmp/include/armadillo_bits/op_chol_meat.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/SpToDGlue_meat.hpp:
+
+lib/libgtest.a:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/SpGlue_bones.hpp:
 
@@ -2528,6 +2598,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/glue_mixed_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/op_misc_bones.hpp:
 
+/usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/crtendS.o:
+
 _deps/armadillo-build/tmp/include/armadillo_bits/glue_mvnrnd_meat.hpp:
 
 /usr/include/sys/select.h:
@@ -2615,6 +2687,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/mtGlueCube_bones.hpp:
 _deps/armadillo-build/tmp/include/armadillo_bits/op_repelem_meat.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/mtGlueCube_meat.hpp:
+
+/usr/lib/libubsan.so:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/fn_cond_rcond.hpp:
 
@@ -2790,6 +2864,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/op_cx_scalar_meat.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/op_det_bones.hpp:
 
+/usr/lib/libmvec.so.1:
+
 /usr/include/linux/stddef.h:
 
 /usr/include/bits/fp-logb.h:
@@ -2877,6 +2953,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/op_inv_spd_meat.hpp:
 _deps/armadillo-build/tmp/include/armadillo_bits/op_chi2rnd_meat.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/op_log_det_bones.hpp:
+
+/usr/lib/crti.o:
 
 /usr/include/bits/signum-arch.h:
 
@@ -2976,6 +3054,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/op_roots_bones.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/op_sp_var_meat.hpp:
 
+/usr/lib/libgfortran.so.5:
+
 _deps/armadillo-build/tmp/include/armadillo_bits/op_sum_meat.hpp:
 
 /usr/include/c++/15.2.1/ios:
@@ -3023,6 +3103,8 @@ _deps/armadillo-build/tmp/include/armadillo_bits/op_sp_plus_meat.hpp:
 _deps/armadillo-build/tmp/include/armadillo_bits/op_sp_stddev_meat.hpp:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/op_sp_sum_bones.hpp:
+
+/usr/lib/libm.so:
 
 _deps/armadillo-build/tmp/include/armadillo_bits/fn_trans.hpp:
 

@@ -1032,3 +1032,32 @@ tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o
  /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/include/stdint.h
  /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/include/syslimits.h
 
+tests/test_pdaf
+ /home/parker/repos/singleTargetTrackers/build/_deps/armadillo-build/libarmadillo.so.14.6.2
+ /home/parker/repos/singleTargetTrackers/build/lib/libgtest.a
+ /home/parker/repos/singleTargetTrackers/build/lib/libgtest_main.a
+ /usr/lib/Scrt1.o
+ /usr/lib/crti.o
+ /usr/lib/crtn.o
+ /usr/lib/libasan.so
+ /usr/lib/libasan_preinit.o
+ /usr/lib/libc.so
+ /usr/lib/libgcc_s.so
+ /usr/lib/libgcc_s.so.1
+ /usr/lib/libm.so
+ /usr/lib/libstdc++.so
+ /usr/lib/libubsan.so
+ /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/crtbeginS.o
+ /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/crtendS.o
+ /usr/lib/gcc/x86_64-pc-linux-gnu/15.2.1/libgcc.a
+ /usr/lib/ld-linux-x86-64.so.2
+ /usr/lib/libblas.so
+ /usr/lib/libc.so.6
+ /usr/lib/libc_nonshared.a
+ /usr/lib/libgfortran.so.5
+ /usr/lib/liblapack.so
+ /usr/lib/libm.so.6
+ /usr/lib/libmvec.so.1
+ /usr/lib32/libgfortran.so.5
+ /home/parker/repos/singleTargetTrackers/build/tests/CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o
+

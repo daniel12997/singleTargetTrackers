@@ -1,12 +1,12 @@
 // examples/imm_ekf_azel_range_rate_enu.cpp
-// Example: IMM with EKF, CV and CA models, in ENU frame using AzEl+RangeRate measurements
+// Example: IMM with EKF, CV and CA models, in NED frame using AzEl+RangeRate measurements
 //
 // This example demonstrates:
 //   - Interacting Multiple Model (IMM) filter
 //   - Constant Velocity (CV) and Constant Acceleration (CA) models
 //   - Extended Kalman Filter as sub-filter
 //   - Azimuth-Elevation and Range-Rate measurement model
-//   - ENU (East-North-Up) coordinate frame
+//   - NED (North-East-Down) coordinate frame
 //   - Dynamic model switching based on likelihood
 //
 
@@ -17,7 +17,7 @@
 #include <stt/models/motion/constant_velocity.hpp>
 #include <stt/models/motion/constant_acceleration.hpp>
 #include <stt/models/measurement/azimuth_elevation_range_rate.hpp>
-#include <stt/frames/enu.hpp>
+#include <stt/frames/ned.hpp>
 #include <stt/platform/truth_platform.hpp>
 #include <stt/platform/truth_platform.hpp>
 #include <armadillo>
@@ -29,7 +29,7 @@
 using namespace stt;
 
 int main() {
-    std::cout << "IMM-EKF + [CV, CA] + AzElRangeRate in ENU Frame Example\n";
+    std::cout << "IMM-EKF + [CV, CA] + AzElRangeRate in NED Frame Example\n";
     std::cout << "======================================================\n\n";
 
     // Configure the filter with two models: CV and CA
@@ -42,14 +42,14 @@ int main() {
     params.initialProbs = {0.6, 0.4};              // Initial model probabilities
 
     // Create the tracker
-    EKF<MotionModelType, AzElRangeRate<ENU>> tracker(params);
+    EKF<MotionModelType, AzElRangeRate<NED>> tracker(params);
 
-    // Initialize state in ENU coordinates
+    // Initialize state in NED coordinates
     // [x, y, z, vx, vy, vz] for combined state space (will use 9D internally with accel)
     arma::vec x_init(9, arma::fill::zeros);
-    x_init(0) = 300;    // East (m)
-    x_init(1) = 500;    // North (m)
-    x_init(2) = 50;     // Up (m, positive = up)
+    x_init(0) = 500;    // North (m)
+    x_init(1) = 300;    // East (m)
+    x_init(2) = -50;    // Down (m, positive = down)
     x_init(3) = 10;     // Velocity East (m/s)
     x_init(4) = 8;      // Velocity North (m/s)
     x_init(5) = 0;      // Velocity Up (m/s)
@@ -82,8 +82,8 @@ int main() {
 
         // Simulate measurement
         double range = arma::norm(x.subvec(0, 2));
-        double az = std::atan2(x(0), x(1));  // ENU: x=East, y=North
-        double el = std::atan2(x(2), std::sqrt(x(0)*x(0) + x(1)*x(1)));
+        double az = std::atan2(x(1), x(0));  // NED: x=North, y=East
+        double el = std::atan2(-x(2), std::sqrt(x(0)*x(0) + x(1)*x(1)));
         double range_rate = (x(3) * x(0) + x(4) * x(1) + x(5) * x(2)) / (range + 1e-6);
 
         // Add noise
