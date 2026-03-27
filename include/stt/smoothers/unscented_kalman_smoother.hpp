@@ -43,6 +43,11 @@ public:
             TrackPoint& smoothed_k = smoothed.points[k];
             TrackPoint& smoothed_k1 = smoothed.points[k + 1];
 
+            // Guard: skip smoothing if no cross-covariance available (e.g., from IMM predict path)
+            if (!pt_k.hasCrossCovariance) {
+                continue;
+            }
+
             // RTS backward equations using cross-covariance:
             // G_k = P_{k,k+1} * inv(P_{k+1|k})
             // where P_{k,k+1} is the cross-covariance (stored)
@@ -80,26 +85,18 @@ public:
 private:
     void applyAngleWrappingToInnovation(arma::vec& innov, const arma::vec& x_pred, const arma::vec& x_smooth) const {
         if (innov.n_elem == 7) {
-            // CTRV: wrap heading (index 4)
-            innov(4) = AngleWrap<double>(x_smooth(4)) - AngleWrap<double>(x_pred(4));
-        } else if (innov.n_elem >= 3) {
-            // AngleSpaceState: wrap azimuth (index 0)
-            innov(0) = AngleWrap<double>(x_smooth(0)) - AngleWrap<double>(x_pred(0));
+            // CTRV: wrap heading difference (index 4) to [-pi, pi]
+            innov(4) = AngleWrap<double>(x_smooth(4) - x_pred(4));
         }
+        // Note: AngleSpaceState wrapping removed — cannot reliably detect from dimension alone.
+        // AngleSpaceState smoothing uses UnscentedKalmanSmoother which handles
+        // angles through sigma-point propagation without explicit wrapping.
     }
 
     void applyAngleWrappingToState(arma::vec& x_smooth) const {
         if (x_smooth.n_elem == 7) {
             // CTRV: wrap heading (index 4)
             x_smooth(4) = AngleWrap<double>(x_smooth(4));
-        } else if (x_smooth.n_elem >= 3) {
-            // AngleSpaceState: wrap azimuth (index 0)
-            x_smooth(0) = AngleWrap<double>(x_smooth(0));
-            // Elevation (index 1, if present) clamped
-            if (x_smooth.n_elem > 1) {
-                constexpr double PI_HALF = 3.141592653589793 / 2.0;
-                x_smooth(1) = std::max(-PI_HALF, std::min(PI_HALF, x_smooth(1)));
-            }
         }
     }
 };

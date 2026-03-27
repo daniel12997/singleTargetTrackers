@@ -540,8 +540,8 @@ private:
                 all_nees.push_back(n);
             }
         }
-        computeANEES(all_nees, 6, results.anees, results.anees_lower_bound,
-                     results.anees_upper_bound);
+        computeANEES(all_nees, static_cast<int>(cfg_.x0.n_elem), results.anees,
+                     results.anees_lower_bound, results.anees_upper_bound);
 
         return results;
     }

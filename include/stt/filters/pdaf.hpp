@@ -247,8 +247,11 @@ public:
         // Enforce symmetry
         P_updated = (P_updated + P_updated.t()) / 2.0;
 
-        // Update base filter state and covariance
-        baseFilter_.setState(x_updated, P_updated);
+        // Update base filter state and covariance directly without calling setState
+        // to preserve track history (setState would clear history_)
+        baseFilter_.x_ = x_updated;
+        baseFilter_.P_ = P_updated;
+        baseFilter_.initialized_ = true;
 
         // Set innovation for diagnostics (spec:L418)
         baseFilter_.innovation_ = innovation_combined;
@@ -276,6 +279,20 @@ public:
     // Gate volume from last PDA update
     double getGateVolume() const {
         return gateVolume_;
+    }
+
+    // Proxy: get track history from base filter
+    TrackHistory getTrackHistory() const {
+        return baseFilter_.getTrackHistory();
+    }
+
+    // Proxy: describe configuration including PDAF parameters
+    std::string describeConfig() const {
+        std::string desc = "PDAF<" + baseFilter_.describeConfig() + ">";
+        desc += " pD=" + std::to_string(detectionProbability_);
+        desc += " pFA=" + std::to_string(clutterDensity_);
+        desc += " gateThreshold=" + std::to_string(pdaGateThreshold_);
+        return desc;
     }
 
 private:

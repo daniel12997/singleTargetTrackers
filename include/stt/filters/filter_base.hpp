@@ -26,7 +26,9 @@
 #include <stt/smoothers/track_history.hpp>
 #include <typeinfo>
 #include <string>
+#ifdef __GNUG__
 #include <cxxabi.h>
+#endif
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -181,8 +183,26 @@ public:
 
     // Get track history for smoothing (spec:L462-465)
     // Returns empty when enableSmoothing=false
+    // Forces deep copy of all history points to avoid Armadillo copy-on-write issues
     TrackHistory getTrackHistory() const {
-        return history_;
+        TrackHistory copy;
+        copy.points.reserve(history_.points.size());
+        for (const auto& pt : history_.points) {
+            TrackPoint deep_pt;
+            deep_pt.timestamp = pt.timestamp;
+            // Force deep copies of Armadillo matrices/vectors by using + 0.0
+            // This forces evaluation and breaks Armadillo's copy-on-write semantics
+            deep_pt.x_filtered = pt.x_filtered + 0.0;
+            deep_pt.P_filtered = pt.P_filtered + 0.0;
+            deep_pt.x_predicted = pt.x_predicted + 0.0;
+            deep_pt.P_predicted = pt.P_predicted + 0.0;
+            deep_pt.F = pt.F + 0.0;
+            deep_pt.P_cross = pt.P_cross + 0.0;
+            deep_pt.hasJacobian = pt.hasJacobian;
+            deep_pt.hasCrossCovariance = pt.hasCrossCovariance;
+            copy.push_back(deep_pt);
+        }
+        return copy;
     }
 
     // Describe the configuration: filter type and parameters (spec:L844-852)

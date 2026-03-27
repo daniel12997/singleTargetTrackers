@@ -12,6 +12,7 @@
 //
 // References:
 //   Julier, S. J. and Uhlmann, J. K. (1997). "A Non-divergent Estimation Algorithm in the Presence of Unknown Correlations." Proc. American Control Conference, 4, 2369-2373.
+//   Reinhardt, M., Noack, B., and Hanebeck, U. D. (2012). "Closed-Form Optimization of Covariance Intersection for Low-Dimensional Matrices." Proc. FUSION.
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"

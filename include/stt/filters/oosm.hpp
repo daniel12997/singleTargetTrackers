@@ -282,6 +282,19 @@ public:
         return base_.getSensorCovariance();
     }
 
+    // Proxy: get track history from base filter
+    TrackHistory getTrackHistory() const {
+        return base_.getTrackHistory();
+    }
+
+    // Proxy: describe configuration including OOSM parameters
+    std::string describeConfig() const {
+        std::string desc = "OOSM<" + base_.describeConfig() + ">";
+        desc += " maxLag=" + std::to_string(maxLag_);
+        desc += " historyDepth=" + std::to_string(historyDepth_);
+        return desc;
+    }
+
 protected:
     BaseFilterType base_;
 

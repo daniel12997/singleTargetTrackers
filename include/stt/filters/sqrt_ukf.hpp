@@ -241,6 +241,7 @@ private:
         // Store pre-predict state for smoothing
         arma::vec x_filtered_prev = Base::x_;
         arma::mat P_filtered_prev = Base::P_;
+        arma::mat L_pre = L_;  // Save pre-predict L for P_cross computation
 
         Base::motionModel_.cacheState(Base::x_);
 
@@ -249,7 +250,8 @@ private:
         double c_sqrt = std::sqrt(w.c);
 
         // Step 1: Generate sigma points from L
-        arma::mat Xi = generateSigmaPoints(Base::x_, L_, c_sqrt);
+        arma::mat Xi_prior = generateSigmaPoints(Base::x_, L_, c_sqrt);
+        arma::mat Xi = Xi_prior;  // Copy for propagation
 
         // Step 2: Propagate through f(x, dt)
         for (arma::uword i = 0; i <= 2 * n; ++i) {
@@ -314,13 +316,13 @@ private:
 
         // Store track point for smoothing with cross-covariance from sigma points
         if (enableSmoothing_) {
-            // Compute cross-covariance between pre-predict state and predicted sigma points
+            // Compute P_cross from pre-predict sigma points (Xi_prior, not propagated)
+            // and propagated sigma points (Xi, after motion model application)
             arma::mat P_cross = arma::zeros(n, n);
             for (arma::uword i = 0; i <= 2 * n; ++i) {
-                arma::vec dx = generateSigmaPoints(x_filtered_prev, L_, c_sqrt).col(i) - x_filtered_prev;
-                arma::vec dxi = Xi.col(i) - Base::x_;
-                P_cross += w.wc(i) * dx * dxi.t();
+                P_cross += w.wc(i) * (Xi_prior.col(i) - Base::x_) * (Xi.col(i) - x_pred).t();
             }
+
             TrackPoint pt;
             pt.timestamp = 0.0;
             pt.x_filtered = x_filtered_prev;

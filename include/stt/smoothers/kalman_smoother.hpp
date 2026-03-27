@@ -41,6 +41,13 @@ public:
             TrackPoint& smoothed_k = smoothed.points[k];
             TrackPoint& smoothed_k1 = smoothed.points[k + 1];
 
+            // Guard: skip smoothing if no Jacobian available (e.g., from IMM predict path)
+            if (!pt_k.hasJacobian) {
+                // No Jacobian available — cannot smooth this step, keep filtered values
+                smoothed.points[k] = history[k];
+                continue;
+            }
+
             // RTS backward equations (spec:L486-489):
             // G_k = P_{k|k} * F_k^T * P_{k+1|k}^{-1}
             // x_{k|K} = x_{k|k} + G_k * (x_{k+1|K} - x_{k+1|k})

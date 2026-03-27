@@ -45,6 +45,12 @@ public:
             TrackPoint& smoothed_k = smoothed.points[k];
             TrackPoint& smoothed_k1 = smoothed.points[k + 1];
 
+            // Guard: skip smoothing if no Jacobian available (e.g., from IMM predict path)
+            if (!pt_k.hasJacobian) {
+                // No transition info — keep filtered values unchanged
+                continue;
+            }
+
             // RTS backward equations with Jacobian:
             // G_k = P_{k|k} * F_k^T * inv(P_{k+1|k})
             // x_{k|K} = x_{k|k} + G_k * (x_{k+1|K} - x_{k+1|k})
@@ -87,15 +93,13 @@ public:
 private:
     // Apply angle wrapping to backward innovations
     // For CTRV (7D): heading at index 4
-    // For AngleSpaceState (3+ D): azimuth at index 0, elevation at index 1 (if present, unwrapped)
+    // Note: AngleSpaceState wrapping removed — cannot reliably detect from dimension alone.
+    // AngleSpaceState smoothing should use UnscentedKalmanSmoother which handles
+    // angles through sigma-point propagation without explicit wrapping.
     void applyAngleWrappingToInnovation(arma::vec& innov, const arma::vec& x_pred, const arma::vec& x_smooth) const {
         if (innov.n_elem == 7) {
-            // CTRV: wrap heading (index 4)
-            innov(4) = AngleWrap<double>(x_smooth(4)) - AngleWrap<double>(x_pred(4));
-        } else if (innov.n_elem >= 3) {
-            // Potential AngleSpaceState: wrap azimuth (index 0)
-            innov(0) = AngleWrap<double>(x_smooth(0)) - AngleWrap<double>(x_pred(0));
-            // Elevation (index 1, if present) is NOT wrapped
+            // CTRV: wrap heading difference (index 4) to [-pi, pi]
+            innov(4) = AngleWrap<double>(x_smooth(4) - x_pred(4));
         }
     }
 
@@ -104,14 +108,6 @@ private:
         if (x_smooth.n_elem == 7) {
             // CTRV: wrap heading (index 4) to [-pi, pi]
             x_smooth(4) = AngleWrap<double>(x_smooth(4));
-        } else if (x_smooth.n_elem >= 3) {
-            // AngleSpaceState: wrap azimuth (index 0)
-            x_smooth(0) = AngleWrap<double>(x_smooth(0));
-            // Elevation (index 1, if present) clamp to (-pi/2, pi/2)
-            if (x_smooth.n_elem > 1) {
-                constexpr double PI_HALF = 3.141592653589793 / 2.0;
-                x_smooth(1) = std::max(-PI_HALF, std::min(PI_HALF, x_smooth(1)));
-            }
         }
     }
 };
