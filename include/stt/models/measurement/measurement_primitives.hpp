@@ -69,12 +69,17 @@ namespace meas {
 // ── Helper: extract relative position and velocity ──
 // All helpers are generic templates on MotionModel and Platform (C++11 valid).
 
+// GCC false-positive: initializer-list construction of arma::vec3 (fixed<3>)
+// triggers -Wmaybe-uninitialized at -O3 due to inlining heuristics.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 template <typename MotionModel, typename Platform>
 inline arma::vec3 relativePosition(const arma::vec& x, const Platform& platform) {
     auto idx = state_traits<MotionModel>::positionIndices();
     arma::vec3 target_pos = {x(idx[0]), x(idx[1]), x(idx[2])};
     return target_pos - platform.position;
 }
+#pragma GCC diagnostic pop
 
 template <typename MotionModel, typename Platform>
 inline arma::vec3 relativeVelocity(const arma::vec& x, const Platform& platform) {
