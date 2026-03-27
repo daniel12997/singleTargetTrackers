@@ -13,8 +13,9 @@
 #include <stt/frames/ned.hpp>
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
+#include <array>
 #include <type_traits>
-#include <vector>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -32,28 +33,34 @@ struct AzRangeRate {
     static constexpr int kMeasDim = 2;
 
     template <typename MotionModel, typename Platform>
-    arma::vec h(const arma::vec& x, const Platform& platform) const {
-        return arma::vec({
-            meas::azimuthNED<MotionModel>(x, platform),
-            meas::rangeRate<MotionModel, Frame>(x, platform)
-        });
+    MeasVec<2> h(const arma::vec& x, const Platform& platform) const {
+        MeasVec<2> z;
+        z(0) = meas::azimuthNED<MotionModel>(x, platform);
+        z(1) = meas::rangeRate<MotionModel, Frame>(x, platform);
+        return z;
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat H(const arma::vec& x, const Platform& platform) const {
-        arma::mat Hmat(2, state_traits<MotionModel>::kStateDim);
+    ObsMat<2, static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+    H(const arma::vec& x, const Platform& platform) const {
+        static constexpr arma::uword N =
+            static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
+        ObsMat<2, N> Hmat;
+        Hmat.zeros();
         Hmat.row(0) = meas::azimuthJacobianNED<MotionModel>(x, platform);
         Hmat.row(1) = meas::rangeRateJacobian<MotionModel, Frame>(x, platform);
         return Hmat;
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
-        return arma::zeros(2, 3);
+    ObsMat<2, 3> Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
+        ObsMat<2, 3> J;
+        J.zeros();
+        return J;
     }
 
-    std::vector<bool> isAngularComponent() const {
-        return {true, false};
+    std::array<bool, 2> isAngularComponent() const {
+        return {{true, false}};
     }
 };
 

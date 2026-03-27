@@ -7,12 +7,18 @@
 // Runtime ObservableMask selects the active subset per update.
 // z and R dimensions must match the number of active observables.
 //
+// VariableMeasurement is excluded from the fixed-size hot path because its
+// actual measurement dimension varies at runtime based on ObservableMask.
+// is_variable_measurement<VariableMeasurement<...>> is specialized as
+// true_type at the bottom of this file so filters can gate accordingly.
+//
 // References:
 //   Blackman & Popoli (1999) (spec:L1120)
 
 #include <stt/frames/ned.hpp>
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
 #include <type_traits>
 #include <vector>
 
@@ -143,6 +149,15 @@ private:
     }
 };
 
+}  // namespace stt
+
+// ── is_variable_measurement specialization ──
+// Tells FilterBase (and any future consumers) that VariableMeasurement must
+// use the dynamic code path rather than the fixed-size hot path.
+namespace stt {
+template <typename Frame, typename... Observables>
+struct is_variable_measurement<VariableMeasurement<Frame, Observables...>>
+    : std::true_type {};
 }  // namespace stt
 
 #endif  // STT_MODELS_MEASUREMENT_VARIABLE_MEASUREMENT_HPP

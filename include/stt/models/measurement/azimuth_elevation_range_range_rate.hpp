@@ -13,8 +13,9 @@
 #include <stt/frames/ned.hpp>
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
+#include <stt/types.hpp>
+#include <array>
 #include <type_traits>
-#include <vector>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -32,18 +33,22 @@ struct AzElRangeRangeRate {
     static constexpr int kMeasDim = 4;
 
     template <typename MotionModel, typename Platform>
-    arma::vec h(const arma::vec& x, const Platform& platform) const {
-        return arma::vec({
-            meas::azimuthNED<MotionModel>(x, platform),
-            meas::elevationNED<MotionModel>(x, platform),
-            meas::range<MotionModel, Frame>(x, platform),
-            meas::rangeRate<MotionModel, Frame>(x, platform)
-        });
+    MeasVec<4> h(const arma::vec& x, const Platform& platform) const {
+        MeasVec<4> z;
+        z(0) = meas::azimuthNED<MotionModel>(x, platform);
+        z(1) = meas::elevationNED<MotionModel>(x, platform);
+        z(2) = meas::range<MotionModel, Frame>(x, platform);
+        z(3) = meas::rangeRate<MotionModel, Frame>(x, platform);
+        return z;
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat H(const arma::vec& x, const Platform& platform) const {
-        arma::mat Hmat(4, state_traits<MotionModel>::kStateDim);
+    ObsMat<4, static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+    H(const arma::vec& x, const Platform& platform) const {
+        static constexpr arma::uword N =
+            static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
+        ObsMat<4, N> Hmat;
+        Hmat.zeros();
         Hmat.row(0) = meas::azimuthJacobianNED<MotionModel>(x, platform);
         Hmat.row(1) = meas::elevationJacobianNED<MotionModel>(x, platform);
         Hmat.row(2) = meas::rangeJacobian<MotionModel, Frame>(x, platform);
@@ -52,12 +57,14 @@ struct AzElRangeRangeRate {
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
-        return arma::zeros(4, 3);
+    ObsMat<4, 3> Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
+        ObsMat<4, 3> J;
+        J.zeros();
+        return J;
     }
 
-    std::vector<bool> isAngularComponent() const {
-        return {true, true, false, false};
+    std::array<bool, 4> isAngularComponent() const {
+        return {{true, true, false, false}};
     }
 };
 

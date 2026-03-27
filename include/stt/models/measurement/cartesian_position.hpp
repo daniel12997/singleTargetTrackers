@@ -11,7 +11,8 @@
 
 #include <stt/models/motion/state_traits.hpp>
 #include <stt/frames/ned.hpp>
-#include <vector>
+#include <stt/types.hpp>
+#include <array>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -26,13 +27,13 @@ struct CartesianPosition {
     static constexpr int kMeasDim = 3;
 
     template <typename MotionModel, typename Platform>
-    arma::vec h(const arma::vec& x, const Platform& /*platform*/) const {
+    MeasVec<3> h(const arma::vec& x, const Platform& /*platform*/) const {
         // CartesianPosition is incompatible with AngleSpaceState: the state is in
         // sensor-relative spherical coordinates, not Cartesian (spec:L741).
         static_assert(state_traits<MotionModel>::kIsAngleSpace == 0,
                       "CartesianPosition is incompatible with AngleSpaceState (spec:L741)");
         auto idx = state_traits<MotionModel>::positionIndices();
-        arma::vec z(3);
+        MeasVec<3> z;
         z(0) = x(idx[0]);
         z(1) = x(idx[1]);
         z(2) = x(idx[2]);
@@ -40,11 +41,14 @@ struct CartesianPosition {
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat H(const arma::vec& x, const Platform& /*platform*/) const {
+    ObsMat<3, static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+    H(const arma::vec& /*x*/, const Platform& /*platform*/) const {
         static_assert(state_traits<MotionModel>::kIsAngleSpace == 0,
                       "CartesianPosition is incompatible with AngleSpaceState (spec:L741)");
-        const arma::uword n = x.n_rows;
-        arma::mat Hmat = arma::zeros(3, n);
+        static constexpr arma::uword N =
+            static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
+        ObsMat<3, N> Hmat;
+        Hmat.zeros();
         auto idx = state_traits<MotionModel>::positionIndices();
         Hmat(0, idx[0]) = 1.0;
         Hmat(1, idx[1]) = 1.0;
@@ -53,12 +57,14 @@ struct CartesianPosition {
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
-        return arma::zeros(3, 3);  // absolute position measurement — independent of platform
+    ObsMat<3, 3> Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
+        ObsMat<3, 3> J;
+        J.zeros();
+        return J;  // absolute position measurement — independent of platform
     }
 
-    std::vector<bool> isAngularComponent() const {
-        return {false, false, false};
+    std::array<bool, 3> isAngularComponent() const {
+        return {{false, false, false}};
     }
 };
 

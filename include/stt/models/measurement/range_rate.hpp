@@ -12,7 +12,8 @@
 
 #include <stt/models/measurement/measurement_primitives.hpp>
 #include <stt/models/motion/state_traits.hpp>
-#include <vector>
+#include <stt/types.hpp>
+#include <array>
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wconversion"
@@ -27,24 +28,28 @@ struct RangeRate {
     static constexpr int kMeasDim = 1;
 
     template <typename MotionModel, typename Platform>
-    arma::vec h(const arma::vec& x, const Platform& platform) const {
+    MeasVec<1> h(const arma::vec& x, const Platform& platform) const {
+        MeasVec<1> z;
         // For AngleSpaceState, direct extraction (spec:L735-757)
         // Range rate is always at index 5 for both 6-state and 9-state
         if (state_traits<MotionModel>::kIsAngleSpace) {
-            return arma::vec({x(5)});  // r_dot directly
+            z(0) = x(5);  // r_dot directly
+            return z;
         }
-        return arma::vec({
-            meas::rangeRate<MotionModel, Frame>(x, platform)
-        });
+        z(0) = meas::rangeRate<MotionModel, Frame>(x, platform);
+        return z;
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat H(const arma::vec& x, const Platform& platform) const {
-        arma::mat Hmat(1, state_traits<MotionModel>::kStateDim);
+    ObsMat<1, static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+    H(const arma::vec& x, const Platform& platform) const {
+        static constexpr arma::uword N =
+            static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
+        ObsMat<1, N> Hmat;
+        Hmat.zeros();
 
         // For AngleSpaceState, H is a constant selection matrix
         if (state_traits<MotionModel>::kIsAngleSpace) {
-            Hmat.zeros();
             Hmat(0, 5) = 1.0;  // r_dot
             return Hmat;
         }
@@ -54,12 +59,14 @@ struct RangeRate {
     }
 
     template <typename MotionModel, typename Platform>
-    arma::mat Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
-        return arma::zeros(1, 3);
+    ObsMat<1, 3> Jp(const arma::vec& /*x*/, const Platform& /*platform*/) const {
+        ObsMat<1, 3> J;
+        J.zeros();
+        return J;
     }
 
-    std::vector<bool> isAngularComponent() const {
-        return {false};
+    std::array<bool, 1> isAngularComponent() const {
+        return {{false}};
     }
 };
 

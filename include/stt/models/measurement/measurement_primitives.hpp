@@ -92,15 +92,19 @@ inline double azimuthNED(const arma::vec& x, const Platform& platform) {
     return std::atan2(dp(1), dp(0));  // atan2(east, north)
 }
 
-// Azimuth Jacobian row (1 × n)
+// Azimuth Jacobian row (1 × N) — fixed size
 template <typename MotionModel, typename Platform>
-inline arma::rowvec azimuthJacobianNED(const arma::vec& x, const Platform& platform) {
+inline arma::rowvec::fixed<static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+azimuthJacobianNED(const arma::vec& x, const Platform& platform) {
+    static constexpr arma::uword N =
+        static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
     arma::vec3 dp = relativePosition<MotionModel>(x, platform);
     const double dx = dp(0), dy = dp(1);
     const double r_horiz2 = dx * dx + dy * dy;
     auto idx = state_traits<MotionModel>::positionIndices();
 
-    arma::rowvec H = arma::zeros<arma::rowvec>(state_traits<MotionModel>::kStateDim);
+    arma::rowvec::fixed<N> H;
+    H.zeros();
     // d(atan2(y,x))/dx = -y/(x²+y²), d/dy = x/(x²+y²)
     H(idx[0]) = -dy / r_horiz2;  // d_az/d_px (north)
     H(idx[1]) = dx / r_horiz2;   // d_az/d_py (east)
@@ -118,16 +122,20 @@ inline double elevationNED(const arma::vec& x, const Platform& platform) {
     return std::atan2(-dp(2), r_horiz);  // -dz because NED z is down
 }
 
-// Elevation Jacobian row (1 × n)
+// Elevation Jacobian row (1 × N) — fixed size
 template <typename MotionModel, typename Platform>
-inline arma::rowvec elevationJacobianNED(const arma::vec& x, const Platform& platform) {
+inline arma::rowvec::fixed<static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+elevationJacobianNED(const arma::vec& x, const Platform& platform) {
+    static constexpr arma::uword N =
+        static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
     arma::vec3 dp = relativePosition<MotionModel>(x, platform);
     const double dx = dp(0), dy = dp(1), dz = dp(2);
     const double r2 = dx * dx + dy * dy + dz * dz;
     const double r_horiz = std::sqrt(dx * dx + dy * dy);
     auto idx = state_traits<MotionModel>::positionIndices();
 
-    arma::rowvec H = arma::zeros<arma::rowvec>(state_traits<MotionModel>::kStateDim);
+    arma::rowvec::fixed<N> H;
+    H.zeros();
     // el = atan2(-dz, r_horiz)
     // d_el/d_px = dz*dx / (r²*r_horiz)
     // d_el/d_py = dz*dy / (r²*r_horiz)
@@ -149,14 +157,18 @@ inline double range(const arma::vec& x, const Platform& platform) {
     return arma::norm(dp);
 }
 
-// Range Jacobian row (1 × n)
+// Range Jacobian row (1 × N) — fixed size
 template <typename MotionModel, typename Frame, typename Platform>
-inline arma::rowvec rangeJacobian(const arma::vec& x, const Platform& platform) {
+inline arma::rowvec::fixed<static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+rangeJacobian(const arma::vec& x, const Platform& platform) {
+    static constexpr arma::uword N =
+        static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
     arma::vec3 dp = relativePosition<MotionModel>(x, platform);
     const double r = arma::norm(dp);
     auto idx = state_traits<MotionModel>::positionIndices();
 
-    arma::rowvec H = arma::zeros<arma::rowvec>(state_traits<MotionModel>::kStateDim);
+    arma::rowvec::fixed<N> H;
+    H.zeros();
     if (r > 1e-10) {
         H(idx[0]) = dp(0) / r;
         H(idx[1]) = dp(1) / r;
@@ -178,15 +190,19 @@ inline double rangeRate(const arma::vec& x, const Platform& platform) {
     return arma::dot(dv, dp) / r;
 }
 
-// Range Rate Jacobian row (1 × n)
+// Range Rate Jacobian row (1 × N) — fixed size
 template <typename MotionModel, typename Frame, typename Platform>
-inline arma::rowvec rangeRateJacobian(const arma::vec& x, const Platform& platform) {
+inline arma::rowvec::fixed<static_cast<arma::uword>(state_traits<MotionModel>::kStateDim)>
+rangeRateJacobian(const arma::vec& x, const Platform& platform) {
+    static constexpr arma::uword N =
+        static_cast<arma::uword>(state_traits<MotionModel>::kStateDim);
     arma::vec3 dp = relativePosition<MotionModel>(x, platform);
     arma::vec3 dv = relativeVelocity<MotionModel>(x, platform);
     const double r = arma::norm(dp);
     auto posIdx = state_traits<MotionModel>::positionIndices();
 
-    arma::rowvec H = arma::zeros<arma::rowvec>(state_traits<MotionModel>::kStateDim);
+    arma::rowvec::fixed<N> H;
+    H.zeros();
     if (r < 1e-10) return H;
 
     const double rr = arma::dot(dv, dp) / r;
