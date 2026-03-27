@@ -12,9 +12,12 @@
 // Requires linear measurement models (spec:L291). For nonlinear measurements,
 // use EKF or UKF instead.
 //
+// All workspace matrices are pre-allocated as fixed-size members — zero heap
+// allocation on the predict/update hot path.
+//
 // References:
 //   Bar-Shalom, Li & Kirubarajan (2001) "Estimation with Applications" (spec:L1054)
-//   Anderson, B. D. O. and Moore, J. B. (1979). Optimal Filtering. Prentice-Hall. ISBN 978-0-13-638122-8. (information filter formulation, Ch. 7)
+//   Anderson, B. D. O. and Moore, J. B. (1979). Optimal Filtering. Prentice-Hall. (Ch. 7)
 
 #include <stt/filters/filter_base.hpp>
 #include <stt/platform/considered_state.hpp>
@@ -25,8 +28,14 @@
 #pragma GCC diagnostic ignored "-Wconversion"
 #pragma GCC diagnostic ignored "-Wsign-conversion"
 #pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #include <armadillo>
 #pragma GCC diagnostic pop
+
+// Suppress GCC false-positive -Wmaybe-uninitialized for arma::fixed copy
+// construction in predictImpl/updateImpl local variables at -O3.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 
 namespace stt {
 
@@ -51,139 +60,116 @@ private:
                             MotionModel, MeasurementModel, PlatformPolicy>;
     friend Base;
 
-    // Information matrix Y = P^{-1}
-    arma::mat Y_;
+    // Information matrix Y = P^{-1} and information vector y = Y*x (fixed types)
+    StateMat<Base::N> Y_;
+    StateVec<Base::N> y_;
 
-    // Information vector y = Y*x
-    arma::vec y_;
+    // Pre-allocated workspace
+    StateMat<Base::N> F_ws_;
+    StateMat<Base::N> Q_ws_;
+    ObsMat<Base::Nz, Base::N> H_ws_;
+    MeasMat<Base::Nz> S_ws_;
+    MeasVec<Base::Nz> z_pred_ws_;
 
     // Track whether we have valid information form (after first setState)
     bool Y_valid_ = false;
 
-    // Whether to store track history for smoothing
-    bool enableSmoothing_ = false;
-
 public:
     // Constructor from IKFParams
     explicit IKF(const IKFParams<MotionModel>& params)
-        : Base(static_cast<const MotionModel&>(params), MeasurementModel()),
-          Y_(arma::zeros(Base::kStateDim, Base::kStateDim)),
-          y_(arma::zeros(Base::kStateDim)),
-          enableSmoothing_(params.enableSmoothing) {}
+        : Base(static_cast<const MotionModel&>(params), MeasurementModel()) {
+        Base::enableSmoothing_ = params.enableSmoothing;
+        Y_.zeros();
+        y_.zeros();
+    }
 
     // Override setState to initialize information form
     void setState(const arma::vec& x, const arma::mat& P) {
         // Call base setState to store x and P
-        Base::setState(x, P);
+        Base::x_ = x;
+        Base::P_ = P;
+        Base::enforceSymmetry(Base::P_);
+        Base::initialized_ = true;
 
         // Initialize information form: Y = inv(P), y = Y*x
-        Y_ = arma::inv_sympd(P);
-        y_ = Y_ * x;
+        Y_ = arma::inv_sympd(Base::P_);
+        y_ = Y_ * Base::x_;
         Y_valid_ = true;
     }
 
-    // Get information matrix (spec:L291)
-    const arma::mat& getInformationMatrix() const { return Y_; }
+    // Get information matrix (spec:L291) — returns fixed-size const ref
+    const StateMat<Base::N>& getInformationMatrix() const { return Y_; }
 
-    // Get information vector (spec:L291)
-    const arma::vec& getInformationVector() const { return y_; }
+    // Get information vector (spec:L291) — returns fixed-size const ref
+    const StateVec<Base::N>& getInformationVector() const { return y_; }
 
 private:
     // Predict step: convert to covariance form, propagate, convert back (spec:L284-290)
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
-        if (!Y_valid_) {
-            // Cannot predict with invalid information form
-            return;
-        }
+        if (!Y_valid_) return;
 
-        // Store pre-predict state for smoothing
-        arma::vec x_filtered_prev = this->x_;
-        arma::mat P_filtered_prev = this->P_;
+        StateVec<Base::N> x_pre = Base::x_;
+        StateMat<Base::N> P_pre = Base::P_;
 
         // Convert from information form to covariance form
-        // P = inv(Y), x = inv(Y) * y = P * y
-        this->P_ = arma::inv_sympd(Y_);
-        this->x_ = this->P_ * y_;
+        Base::P_ = arma::inv_sympd(Y_);
+        Base::x_ = Base::P_ * y_;
 
         // Standard linear predict: x = F*x, P = F*P*F' + Q
-        arma::mat F = this->motionModel_.F(this->x_, dt);
-        arma::mat Q = this->motionModel_.Q(dt);
+        F_ws_ = Base::motionModel_.F(Base::x_, dt);
+        Q_ws_ = Base::motionModel_.Q(dt);
 
-        this->x_ = F * this->x_;
-        this->P_ = F * this->P_ * F.t() + Q;
-        this->enforceSymmetry(this->P_);
+        Base::x_ = F_ws_ * Base::x_;
+        Base::P_ = F_ws_ * Base::P_ * F_ws_.t() + Q_ws_;
+        Base::enforceSymmetry(Base::P_);
 
         // Convert back to information form
-        Y_ = arma::inv_sympd(this->P_);
-        y_ = Y_ * this->x_;
+        Y_ = arma::inv_sympd(Base::P_);
+        y_ = Y_ * Base::x_;
         Y_valid_ = true;
 
-        // Store track point for smoothing
-        if (enableSmoothing_) {
-            TrackPoint pt;
-            pt.timestamp = 0.0;
-            pt.x_filtered = x_filtered_prev;
-            pt.P_filtered = P_filtered_prev;
-            pt.x_predicted = this->x_;
-            pt.P_predicted = this->P_;
-            pt.F = F;
-            pt.hasJacobian = true;
-            this->history_.push_back(pt);
-        }
+        Base::storePredictPoint(x_pre, P_pre, F_ws_, true);
     }
 
     // Update step: additive in information domain (spec:L279-280)
     template <typename Platform>
-    void updateImpl(const arma::vec& z, const arma::mat& R, const Platform& platform) {
-        if (!Y_valid_) {
-            // Cannot update with invalid information form
-            return;
-        }
+    void updateImpl(const MeasVec<Base::Nz>& z, const MeasMat<Base::Nz>& R,
+                    const Platform& platform) {
+        if (!Y_valid_) return;
 
-        // Measurement matrix and predicted measurement
-        arma::mat H = this->measModel_.template H<MotionModel>(this->x_, platform);
-        arma::vec z_pred = this->measModel_.template h<MotionModel>(this->x_, platform);
+        H_ws_ = Base::measModel_.template H<MotionModel>(Base::x_, platform);
+        z_pred_ws_ = Base::measModel_.template h<MotionModel>(Base::x_, platform);
 
-        // Innovation with angle wrapping
-        this->innovation_ = z - z_pred;
-        auto isAngle = this->measModel_.isAngularComponent();
-        for (size_t i = 0; i < isAngle.size(); ++i) {
-            if (isAngle[i]) {
-                this->innovation_(static_cast<arma::uword>(i)) =
-                    AngleWrap<double>(z(static_cast<arma::uword>(i))) -
-                    AngleWrap<double>(z_pred(static_cast<arma::uword>(i)));
-            }
-        }
+        Base::innovation_ = z - z_pred_ws_;
+        Base::wrapInnovation(Base::innovation_, z, z_pred_ws_);
 
-        // Compute innovation covariance for storage (spec:L69)
-        // S = H*P*H' + R
-        // Since P = inv(Y), we need to compute it from Y
-        arma::mat P_current = arma::inv_sympd(Y_);
-        this->S_ = H * P_current * H.t() + R;
+        // Compute innovation covariance for storage: S = H*P*H' + R
+        // P_current = inv(Y)
+        StateMat<Base::N> P_current = arma::inv_sympd(Y_);
+        S_ws_ = H_ws_ * P_current * H_ws_.t() + R;
+        Base::S_ = S_ws_;
 
         // Additive information update (spec:L279-280):
         // Y += H^T * R^{-1} * H
         // y += H^T * R^{-1} * z
-        arma::mat R_inv = arma::inv_sympd(R);
-        Y_ = Y_ + H.t() * R_inv * H;
-        y_ = y_ + H.t() * R_inv * z;
+        MeasMat<Base::Nz> R_inv = arma::inv_sympd(R);
+        Y_ += H_ws_.t() * R_inv * H_ws_;
+        y_ += H_ws_.t() * R_inv * z;
 
         // Recover state from information form
-        this->P_ = arma::inv_sympd(Y_);
-        this->x_ = this->P_ * y_;
+        Base::P_ = arma::inv_sympd(Y_);
+        Base::x_ = Base::P_ * y_;
 
-        this->enforceSymmetry(this->P_);
+        Base::enforceSymmetry(Base::P_);
         Y_valid_ = true;
 
-        // Update last stored track point with filtered estimate
-        if (enableSmoothing_ && !this->history_.empty()) {
-            this->history_.points.back().x_filtered = this->x_;
-            this->history_.points.back().P_filtered = this->P_;
-        }
+        Base::storeUpdatePoint();
     }
 };
 
 }  // namespace stt
+
+#pragma GCC diagnostic pop
 
 #endif  // STT_FILTERS_INFORMATION_KALMAN_FILTER_HPP
