@@ -1,1 +1,0 @@
-/usr/bin/c++ -fPIC  -O2 -O3 -DNDEBUG -shared  -Wl,--no-as-needed -fsanitize=address,undefined -Wl,--dependency-file=CMakeFiles/armadillo.dir/link.d -Wl,-soname,libarmadillo.so.14 -o libarmadillo.so.14.6.2 CMakeFiles/armadillo.dir/src/wrapper1.cpp.o CMakeFiles/armadillo.dir/src/wrapper2.cpp.o  /usr/lib/libblas.so /usr/lib/liblapack.so

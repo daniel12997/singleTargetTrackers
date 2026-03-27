@@ -1,1 +1,0 @@
-/usr/bin/c++ -O3 -DNDEBUG -fsanitize=address,undefined -Wl,--dependency-file=CMakeFiles/test_pdaf.dir/link.d CMakeFiles/test_pdaf.dir/unit/test_pdaf.cpp.o -o test_pdaf  -Wl,-rpath,/home/parker/repos/singleTargetTrackers/build/_deps/armadillo-build ../lib/libgtest_main.a ../_deps/armadillo-build/libarmadillo.so.14.6.2 /usr/lib/libblas.so /usr/lib/liblapack.so ../lib/libgtest.a
