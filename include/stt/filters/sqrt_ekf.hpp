@@ -56,7 +56,8 @@ class SqrtEKF
     friend Base;
 
 public:
-    explicit SqrtEKF(const SqrtEKFParams<MotionModel>& params) {
+    explicit SqrtEKF(const SqrtEKFParams<MotionModel>& params)
+        : enableSmoothing_(params.enableSmoothing) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
     }
 
@@ -81,6 +82,7 @@ public:
 
 private:
     arma::mat L_; // Lower-triangular Cholesky factor: P = L * L^T
+    bool enableSmoothing_ = false;
 
     // -----------------------------------------------------------------------
     // Predict: QR-based Cholesky propagation (nonlinear f, linear Cholesky update)
@@ -95,6 +97,10 @@ private:
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
         const arma::uword n = Base::x_.n_rows;
+
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
 
         // Nonlinear state propagation
         arma::mat F = Base::motionModel_.F(Base::x_, dt);
@@ -126,6 +132,19 @@ private:
 
         // Keep Base::P_ in sync for base-class gate() method
         Base::P_ = L_ * L_.t();
+
+        // Store track point for smoothing
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.F = F;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -207,6 +226,12 @@ private:
 
         // Keep Base::P_ in sync for base-class gate() method
         Base::P_ = L_ * L_.t();
+
+        // Update last stored track point with filtered estimate
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = Base::x_;
+            this->history_.points.back().P_filtered = Base::P_;
+        }
     }
 };
 

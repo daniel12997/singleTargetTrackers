@@ -57,7 +57,8 @@ class SqrtKF
 
 public:
     explicit SqrtKF(const SqrtKFParams<MotionModel>& params)
-        : Base(static_cast<const MotionModel&>(params), MeasurementModel()) {}
+        : Base(static_cast<const MotionModel&>(params), MeasurementModel()),
+          enableSmoothing_(params.enableSmoothing) {}
 
     // Set state and covariance — decompose P into Cholesky factor L
     void setState(const arma::vec& x, const arma::mat& P) {
@@ -84,6 +85,7 @@ public:
 
 private:
     arma::mat L_; // Lower-triangular Cholesky factor: P = L * L^T
+    bool enableSmoothing_ = false;
 
     // -----------------------------------------------------------------------
     // Predict: QR-based propagation of Cholesky factor (no P reconstruction)
@@ -97,6 +99,10 @@ private:
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
         const arma::uword n = this->x_.n_rows;
+
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = this->x_;
+        arma::mat P_filtered_prev = this->P_;
 
         arma::mat F = this->motionModel_.F(this->x_, dt);
         arma::mat Q = this->motionModel_.Q(dt);
@@ -128,6 +134,19 @@ private:
             }
         }
         Base::P_ = L_ * L_.t();  // Keep Base::P_ in sync for gate()
+
+        // Store track point for smoothing
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = this->x_;
+            pt.P_predicted = Base::P_;
+            pt.F = F;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -220,6 +239,12 @@ private:
             }
         }
         Base::P_ = L_ * L_.t();  // Keep Base::P_ in sync for gate()
+
+        // Update last stored track point with filtered estimate
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = this->x_;
+            this->history_.points.back().P_filtered = Base::P_;
+        }
     }
 };
 

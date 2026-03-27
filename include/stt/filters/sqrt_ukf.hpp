@@ -76,7 +76,8 @@ class SqrtUKF
 
 public:
     explicit SqrtUKF(const SqrtUKFParams<MotionModel>& params)
-        : alpha_(params.alpha), beta_(params.beta), kappa_(params.kappa) {
+        : alpha_(params.alpha), beta_(params.beta), kappa_(params.kappa),
+          enableSmoothing_(params.enableSmoothing) {
         Base::motionModel_ = static_cast<const MotionModel&>(params);
     }
 
@@ -162,6 +163,7 @@ public:
 
 private:
     double alpha_, beta_, kappa_;
+    bool enableSmoothing_ = false;
     arma::mat L_; // Lower-triangular Cholesky factor: P = L * L^T
 
     // UT weights
@@ -221,14 +223,11 @@ private:
             double s = x(k) / L(k, k);
             L(k, k) = r;
             if (k + 1 < n) {
-                // Save old L column tail before overwriting — both updates need
-                // the old values, so we must not let the L assignment clobber
-                // the values that the x update still needs.
-                arma::vec l_tail = L.col(k).subvec(k + 1, n - 1);
                 L.col(k).subvec(k + 1, n - 1) =
-                    (l_tail + sign * s * x.subvec(k + 1, n - 1)) / c;
+                    (L.col(k).subvec(k + 1, n - 1) + sign * s * x.subvec(k + 1, n - 1)) / c;
                 x.subvec(k + 1, n - 1) =
-                    c * x.subvec(k + 1, n - 1) - s * l_tail;
+                    c * x.subvec(k + 1, n - 1) -
+                    s * L.col(k).subvec(k + 1, n - 1);
             }
         }
         return true;
@@ -239,6 +238,10 @@ private:
     // -----------------------------------------------------------------------
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
+
         Base::motionModel_.cacheState(Base::x_);
 
         const arma::uword n = Base::x_.n_rows;
@@ -308,6 +311,26 @@ private:
 
         // Keep Base::P_ in sync for base-class gate()
         Base::P_ = L_ * L_.t();
+
+        // Store track point for smoothing with cross-covariance from sigma points
+        if (enableSmoothing_) {
+            // Compute cross-covariance between pre-predict state and predicted sigma points
+            arma::mat P_cross = arma::zeros(n, n);
+            for (arma::uword i = 0; i <= 2 * n; ++i) {
+                arma::vec dx = generateSigmaPoints(x_filtered_prev, L_, c_sqrt).col(i) - x_filtered_prev;
+                arma::vec dxi = Xi.col(i) - Base::x_;
+                P_cross += w.wc(i) * dx * dxi.t();
+            }
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.P_cross = P_cross;
+            pt.hasCrossCovariance = true;
+            this->history_.push_back(pt);
+        }
     }
 
     // -----------------------------------------------------------------------
@@ -496,6 +519,12 @@ private:
 
         // Keep Base::P_ in sync for base-class gate()
         Base::P_ = L_ * L_.t();
+
+        // Update last stored track point with filtered estimate
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = Base::x_;
+            this->history_.points.back().P_filtered = Base::P_;
+        }
     }
 };
 

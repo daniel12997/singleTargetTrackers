@@ -60,12 +60,16 @@ private:
     // Track whether we have valid information form (after first setState)
     bool Y_valid_ = false;
 
+    // Whether to store track history for smoothing
+    bool enableSmoothing_ = false;
+
 public:
     // Constructor from IKFParams
     explicit IKF(const IKFParams<MotionModel>& params)
         : Base(static_cast<const MotionModel&>(params), MeasurementModel()),
           Y_(arma::zeros(Base::kStateDim, Base::kStateDim)),
-          y_(arma::zeros(Base::kStateDim)) {}
+          y_(arma::zeros(Base::kStateDim)),
+          enableSmoothing_(params.enableSmoothing) {}
 
     // Override setState to initialize information form
     void setState(const arma::vec& x, const arma::mat& P) {
@@ -93,6 +97,10 @@ private:
             return;
         }
 
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = this->x_;
+        arma::mat P_filtered_prev = this->P_;
+
         // Convert from information form to covariance form
         // P = inv(Y), x = inv(Y) * y = P * y
         this->P_ = arma::inv(Y_);
@@ -110,6 +118,19 @@ private:
         Y_ = arma::inv(this->P_);
         y_ = Y_ * this->x_;
         Y_valid_ = true;
+
+        // Store track point for smoothing
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = this->x_;
+            pt.P_predicted = this->P_;
+            pt.F = F;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     // Update step: additive in information domain (spec:L279-280)
@@ -154,6 +175,12 @@ private:
 
         this->enforceSymmetry(this->P_);
         Y_valid_ = true;
+
+        // Update last stored track point with filtered estimate
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = this->x_;
+            this->history_.points.back().P_filtered = this->P_;
+        }
     }
 };
 

@@ -36,6 +36,8 @@ struct SchmidtKFParams : public MotionModel {
         consideredJacobian = [](const arma::vec&, const arma::vec&, const arma::vec&) {
             return arma::mat();
         };
+
+    bool enableSmoothing = false;
 };
 
 template <typename MotionModel, typename MeasurementModel, typename PlatformPolicy>
@@ -59,7 +61,8 @@ public:
           P_xc_(arma::zeros(kStateDim, kConsideredDim)),
           P_cc_(params.consideredInitialCov),
           Q_c_(params.consideredProcessNoise),
-          consideredJacobian_(params.consideredJacobian) {
+          consideredJacobian_(params.consideredJacobian),
+          enableSmoothing_(params.enableSmoothing) {
 
         Base::motionModel_ = static_cast<const MotionModel&>(params);
 
@@ -112,8 +115,14 @@ private:
     std::function<arma::mat(const arma::vec&, const arma::vec&, const arma::vec&)>
         consideredJacobian_;
 
+    // Whether to store track history for smoothing
+    bool enableSmoothing_ = false;
+
     template <typename Platform>
     void predictImpl(double dt, const Platform& /*platform*/) {
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
         // Predict estimated state (standard EKF)
         arma::mat F = Base::motionModel_.F(Base::x_, dt);
         arma::mat Q = Base::motionModel_.Q(dt);
@@ -138,6 +147,19 @@ private:
 
         Base::enforceSymmetry(Base::P_);
         Base::enforceSymmetry(P_cc_);
+
+        // Store track point for smoothing
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.F = F;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     template <typename Platform>
@@ -203,6 +225,12 @@ private:
 
         Base::enforceSymmetry(Base::P_);
         Base::enforceSymmetry(P_cc_);
+
+        // Update last stored track point with filtered estimate
+        if (enableSmoothing_ && !this->history_.empty()) {
+            this->history_.points.back().x_filtered = Base::x_;
+            this->history_.points.back().P_filtered = Base::P_;
+        }
     }
 };
 

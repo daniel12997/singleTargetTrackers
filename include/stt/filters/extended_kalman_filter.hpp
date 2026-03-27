@@ -121,6 +121,10 @@ private:
     // combine() is NOT called here; it runs only after update() (spec:L623)
     template <typename Platform>
     void predictImpl_IMM(double dt, const Platform& /*platform*/, std::true_type) {
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
+
         Base::motionModel_.interact(Base::x_, Base::P_);
         Base::motionModel_.predictSubModels(dt);
         // Probability-weighted mean (not full combine — no spread-of-means)
@@ -133,6 +137,18 @@ private:
             Base::P_ += Base::motionModel_.modelProbs(j) * Base::motionModel_.subModelCovs[j];
         }
         Base::enforceSymmetry(Base::P_);
+
+        // Store track point for smoothing (IMM path - just store state/cov without Jacobian)
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            // IMM combined path doesn't have a single Jacobian; skip F storage
+            this->history_.push_back(pt);
+        }
     }
 
     // Non-IMM predict path: dispatch on kIsAngleSpace
@@ -147,6 +163,10 @@ private:
     // the state using the correct reference frame at this predict step.
     template <typename Platform>
     void predictImpl_AngleSpace(double dt, const Platform& platform, std::true_type) {
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
+
         Base::motionModel_.cacheState(Base::x_);
         arma::mat Fmat = Base::motionModel_.F(Base::x_, dt, platform);  // Jacobian at pre-predict state
         arma::vec x_new = Base::motionModel_.f(Base::x_, dt, platform); // propagate, caches predicted Cartesian
@@ -154,6 +174,19 @@ private:
         Base::P_ = Fmat * Base::P_ * Fmat.t() + Qmat;
         Base::x_ = x_new;
         Base::enforceSymmetry(Base::P_);
+
+        // Store track point for smoothing
+        if (enableSmoothing_) {
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.F = Fmat;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     // Cartesian-state predict: platform not needed for predict
@@ -185,6 +218,10 @@ private:
     // Augmented predict (propagates sensor state as identity transition)
     template <typename Platform>
     void predictImpl_AugmentedState(double dt, const Platform& /*platform*/, std::true_type) {
+        // Store pre-predict state for smoothing
+        arma::vec x_filtered_prev = Base::x_;
+        arma::mat P_filtered_prev = Base::P_;
+
         const int augDim = PlatformPolicy::kAugDim;
         const int targetDim = Base::kStateDim;
 
@@ -214,6 +251,24 @@ private:
         Base::P_.submat(targetDim, targetDim, targetDim + augDim - 1, targetDim + augDim - 1) = P_sensor;
 
         Base::enforceSymmetry(Base::P_);
+
+        // Store track point for smoothing (store full Jacobian for target-only block)
+        if (enableSmoothing_) {
+            // Build full Jacobian for augmented state: block diagonal [F, I]
+            arma::mat F_aug = arma::zeros(targetDim + augDim, targetDim + augDim);
+            F_aug.submat(0, 0, targetDim - 1, targetDim - 1) = Fmat;
+            F_aug.submat(targetDim, targetDim, targetDim + augDim - 1, targetDim + augDim - 1) =
+                arma::eye(augDim, augDim);
+            TrackPoint pt;
+            pt.timestamp = 0.0;
+            pt.x_filtered = x_filtered_prev;
+            pt.P_filtered = P_filtered_prev;
+            pt.x_predicted = Base::x_;
+            pt.P_predicted = Base::P_;
+            pt.F = F_aug;
+            pt.hasJacobian = true;
+            this->history_.push_back(pt);
+        }
     }
 
     template <typename Platform>
