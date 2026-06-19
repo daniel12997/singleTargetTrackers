@@ -44,7 +44,7 @@ jobs:
     name: ${{ matrix.os }} / ${{ matrix.compiler }}
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install dependencies (Linux GCC)
         if: runner.os == 'Linux' && matrix.compiler == 'gcc'
@@ -85,7 +85,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: build
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install dependencies
         run: |
